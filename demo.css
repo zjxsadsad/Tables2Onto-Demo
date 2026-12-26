@@ -1,0 +1,36 @@
+.demo-badge,.demo-label,#summary,#project-list small{font-size:12px;font-weight:400;color:var(--muted)}
+.demo-badge{background:var(--selection);padding:1px 6px;border-radius:6px}
+.demo-label,#project-list small{margin-left:auto}
+#project-list .is-current{background:var(--selection)}
+#project-list .project-line:hover,#sidebar #open-import:hover{background:var(--hover)}
+#project-list .project-line{margin-bottom:4px}
+#sidebar [data-project]{min-height:40px}
+#current-project{border:0;gap:10px;font-size:15px;padding-inline:10px;white-space:nowrap}
+#current-project [data-icon=down] svg{width:15px}
+#summary{font-size:13px;border-left:1px solid var(--line);padding-left:14px}
+#version{font-weight:450}
+#workspace:focus{outline:none}
+.demo-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#scene-list .scene-row:is(:hover,[aria-current]){background:var(--light)}
+#models .demo-row{display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:18px 2px}
+.demo-row h3{font-weight:550}
+.demo-row small,#models-notice,.demo-info{color:var(--muted)}
+.demo-row button{margin-left:auto}
+#demo-review .to-review{margin-top:24px}
+#demo-review .demo-info{font-size:13px;margin:7px 0 22px}
+#demo-review h2{margin:24px 0 8px}
+#demo-review .to-review h3{font-size:18px}
+#demo-review .to-review>p{margin:10px 0}
+#demo-review .to-binding{margin:8px 0}
+#content .to-summary>span:first-child{padding-left:0}
+#content .to-help,#content .to-warning{overflow-wrap:anywhere}
+#sidebar .sidebar-footer button svg{flex:none}
+@media(max-width:660px){
+  #summary{display:none}
+  #current-project{padding:5px 2px;gap:5px;font-size:14px}
+  #current-project [data-icon=folder]{display:none}
+  #version{font-size:11px}
+  #models .demo-row{gap:8px}
+  #scroll{scrollbar-gutter:auto}
+  #content:has(>#modeling.t2o){width:calc(100% - 30px)}
+}

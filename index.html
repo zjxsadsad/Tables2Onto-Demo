@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="在连锁书店、电商仓配与门店订单三个合成项目中，查看数据库表如何映射到业务概念、属性和知识图谱。">
+  <title>问数工作台 · Tables2Onto 在线演示</title>
+  <link rel="icon" href="./mark.svg">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./workspace.css">
+  <link rel="stylesheet" href="./graph-explorer.css">
+  <link rel="stylesheet" href="./modeling.css">
+  <link rel="stylesheet" href="./models.css">
+  <link rel="stylesheet" href="./scenes.css">
+  <link rel="stylesheet" href="./materials.css">
+  <link rel="stylesheet" href="./navigation.css">
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<a class="skip" href="#workspace">跳到工作区</a>
+<div id="shell">
+  <aside id="sidebar" aria-label="工作台侧栏">
+    <nav id="nav" aria-label="工作区">
+      <div class="brand">
+        <button data-view="modeling" aria-label="返回本体构建"><img src="./mark.svg" width="28" height="28" alt=""><b>问数</b><span class="demo-badge">在线演示</span></button>
+        <button class="icon-btn" id="collapse" title="收起侧栏" aria-label="收起侧栏"><span data-icon="sidebar"></span></button>
+      </div>
+      <button data-view="chat"><span data-icon="chat"></span>问数示例</button>
+      <button id="models-nav" data-view="models"><span data-icon="chip"></span>模型管理<span class="status">预览</span></button>
+      <button data-view="materials"><span data-icon="data"></span>数据管理</button>
+      <button data-view="modeling"><span data-icon="graph"></span>业务本体</button>
+    </nav>
+    <div class="sidebar-scroll">
+      <section class="projects" aria-label="演示项目">
+        <div class="side-title">
+          <button id="projects-toggle" aria-expanded="true" aria-controls="project-list">演示项目<span data-icon="down"></span></button>
+          <button id="all-projects" aria-haspopup="dialog">查看全部</button>
+        </div>
+        <div id="project-list"></div>
+      </section>
+    </div>
+    <div class="sidebar-footer">
+      <button id="open-import" aria-haspopup="dialog"><span data-icon="upload"></span>导入数据<span class="demo-label">预览</span></button>
+      <label class="theme-picker"><span data-icon="theme"></span>外观
+        <select id="appearance" aria-label="外观主题">
+          <option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option>
+        </select><span data-icon="down"></span>
+      </label>
+    </div>
+  </aside>
+  <div id="backdrop"></div>
+  <main id="workspace" tabindex="-1">
+    <header>
+      <button id="menu" class="icon-btn" aria-label="展开侧栏" aria-controls="sidebar" aria-expanded="false"><span data-icon="sidebar"></span></button>
+      <button id="current-project" aria-haspopup="dialog" title="切换演示项目"><span data-icon="folder"></span><b>演示项目</b><span data-icon="down"></span></button>
+      <span id="summary"></span><div class="spacer"></div>
+      <button id="version" data-view="review" data-draft>只读演示</button>
+    </header>
+    <nav id="module-nav" aria-label="模块页面" hidden>
+      <button data-view="materials">项目资料</button>
+      <button data-view="data">数据目录</button>
+      <button data-view="modeling">自动建模</button>
+      <button data-view="graph">知识图谱</button>
+      <button data-view="review">版本审核<small id="draft-tag"></small></button>
+    </nav>
+    <div id="scroll"><div id="content" aria-live="polite">
+      <p class="lead">正在加载演示项目…</p>
+      <noscript>请启用 JavaScript 后刷新页面。</noscript>
+    </div></div>
+  </main>
+</div>
+<dialog id="scene-library" aria-labelledby="scene-title">
+  <div class="scene-bar"><h2 id="scene-title">演示项目</h2><button id="scene-close" aria-label="关闭"><span data-icon="close"></span></button></div>
+  <div id="scene-list"></div>
+  <div class="scene-foot"><span>三个项目均使用合成数据，在线版只读。</span></div>
+</dialog>
+<dialog id="import-window" aria-labelledby="import-title">
+  <div id="import-form">
+    <div class="demo-title"><h2 id="import-title">导入数据</h2><button class="icon-btn" id="import-close" aria-label="关闭"><span data-icon="close"></span></button></div>
+    <div class="import-modes"><button aria-pressed="true">新建项目</button><button aria-pressed="false">补充当前项目</button></div>
+    <label id="import-label">项目名称<input id="import-name" disabled placeholder="例如，连锁门店退款分析"></label>
+    <button id="choose-files" disabled><span data-icon="upload"></span><span><b>选择或拖入文件</b><small>SQLite、Excel、CSV、TSV、JSON、JSONL</small></span></button>
+    <p class="muted">在线版仅预览导入流程，不读取或上传文件。</p>
+    <button id="import-browse">浏览演示数据</button>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>
