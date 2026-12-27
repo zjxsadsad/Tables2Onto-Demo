@@ -86,8 +86,8 @@ document.addEventListener('click',e=>{
 async function review(ui,v){
   const record=await ui.api('review',{version_id:v.id})
   if(ui!==current)return
-  content.innerHTML='<section id="demo-review"><div class="demo-title"><h1>版本审核</h1><button id="inspect">查看本体结构</button></div>'+
-    '<p class="demo-info">'+esc(ui.name)+' · 草案 v'+v.number+' · 仅展示预置草案的核验结果</p>'+
+  content.innerHTML='<section id="demo-review" aria-label="版本审核"><div class="demo-title">'+
+    '<span class="demo-info">预置草案核验结果</span><button id="inspect">查看本体结构</button></div>'+
     grid(record.checks.map(x=>({...x,result:x.passed?'通过':'待核对'})),
       [['name','核验项目'],['before','物理结构'],['after','逻辑本体'],['result','结果']])+
     '<div id="mappings"></div></section>'

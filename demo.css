@@ -18,7 +18,14 @@
 #models :is(button,input):disabled{cursor:not-allowed}
 #models #cloud-key:disabled{background:var(--light);opacity:1}
 #demo-review .to-review{margin-top:24px}
-#demo-review .demo-info{font-size:13px;margin:7px 0 22px}
+#demo-review>.demo-title{margin-bottom:14px;flex-wrap:wrap}
+#demo-review .demo-info{font-size:13px}
+#demo-review>.tablewrap :is(th,td){white-space:normal;overflow-wrap:anywhere}
+@media(max-width:660px){
+  #demo-review>.tablewrap :is(th,td){padding:9px 6px;font-size:12px}
+  #demo-review>.tablewrap :is(th,td:nth-child(2),td:last-child){white-space:nowrap}
+  #demo-review>.tablewrap td:nth-child(3){min-width:7em}
+}
 #demo-review h2{margin:24px 0 8px}
 #demo-review .to-review h3{font-size:18px}
 #demo-review .to-review>p{margin:10px 0}
