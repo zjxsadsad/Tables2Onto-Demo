@@ -43,10 +43,52 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
   const ranked=[...schema.nodes].sort((a,b)=>index.adjacent.get(b.id).length-index.adjacent.get(a.id).length)
   const first=ranked[0].id
   let mode='global',list=false,focus=null,view,map,include=true
+  const layout=host.closest('.to-graph-layout')
+  const summary=layout?.parentElement.querySelector(':scope > .to-graph-title')
+  const interactive=()=>!!layout&&mode!=='cluster'
+  const initial=host.dataset.initialConcept
+  delete host.dataset.initialConcept
+  if(layout){
+    const expand=document.createElement('button')
+    expand.id='gx-expand'
+    expand.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
+    host.querySelector('.gx-actions').append(expand)
+    function enlarge(on){
+      layout.classList.toggle('to-expanded',on)
+      expand.setAttribute('aria-pressed',String(on))
+      expand.title=on?'还原画布':'展开画布'
+      expand.setAttribute('aria-label',expand.title)
+    }
+    enlarge(false)
+    expand.onclick=()=>enlarge(!layout.classList.contains('to-expanded'))
+    layout.onkeydown=e=>{
+      if(e.key!=='Escape'||!host.classList.contains('to-explorer')||e.defaultPrevented)return
+      if(layout.classList.contains('to-expanded')){enlarge(false);expand.focus()}
+      else if(!layout.querySelector('#edges').hidden)select(null)
+    }
+  }
   el('cluster').innerHTML=option('', '全部 '+groups.length+' 组')+
     groups.map((g,i)=>option(i,g.label+' · '+g.nodes.length+' 个概念')).join('')
   el('center').value=first
   const activeEdges=()=>include?index.edges:index.edges.filter(e=>e.enabled)
+  const reset=()=>select(null)
+  function edgeDetail(edge){
+    if(!view.interactive)return
+    if(list){list=false;render()}
+    focus=null
+    search.value=''
+    inspect.hidden=true
+    map.selectEdge(edge)
+    const parallel=view.edges.filter(r=>r!==edge&&(
+      r.from===edge.from&&r.to===edge.to||r.from===edge.to&&r.to===edge.from))
+    showFields(null,reset,[],{edge,select,edgeDetail,parallel})
+  }
+  function local(id){
+    el('center').value=id
+    el('hops').value='1'
+    focus=null
+    switchMode('local')
+  }
   function select(id,locate=false){
     focus=id
     const node=index.byId.get(id)
@@ -54,13 +96,14 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
     const visible=view.edges.filter(e=>!id||e.from===id||e.to===id)
     if(list)renderList(diagram,view,id)
     else map?.select(id,locate)
-    showFields(id,()=>select(null),visible)
+    if(inspect.parentNode!==host)host.append(inspect)
+    showFields(id,reset,visible,view.interactive?{actions:inspect,select,edgeDetail}:null)
     inspect.hidden=!id
     if(!node){inspect.replaceChildren();return}
     const name=esc(text(node))
-    inspect.innerHTML='<span><b>'+name+'</b>　'+esc(node.sub)+' · 当前范围内 '+visible.length+' 条关联</span>'+
+    inspect.innerHTML=(view.interactive?'':'<span><b>'+name+'</b>　'+esc(node.sub)+' · 当前范围内 '+visible.length+' 条关联</span>')+
       '<div><button data-goto="local">查看局部</button><button data-goto="from">设为起点</button>'+
-      '<button data-goto="to">设为终点</button><button data-goto="clear" aria-label="清除选择">'+icon('close')+'</button></div>'
+      '<button data-goto="to">设为终点</button>'+(view.interactive?'':'<button data-goto="clear" aria-label="清除选择">'+icon('close')+'</button>')+'</div>'
   }
   function choose(id){
     select(id&&id!==focus?id:null)
@@ -80,7 +123,12 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
     view=getView()
     focus=preserveFocus&&view.nodes.some(n=>n.id===focus)?focus:null
     const single=mode==='cluster'&&el('cluster').value!==''
-    view={...view,mode,focus,groups:single?[groups[Number(el('cluster').value)]]:groups}
+    view={...view,mode,focus,interactive:interactive(),groups:single?[groups[Number(el('cluster').value)]]:groups}
+    if(layout){
+      host.classList.toggle('to-explorer',view.interactive)
+      el('expand').hidden=!view.interactive
+      if(!view.interactive&&layout.classList.contains('to-expanded'))el('expand').click()
+    }
     pending.checked=include
     for(const b of host.querySelectorAll('[data-map-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mapMode))
     for(const row of host.querySelectorAll('[data-tools]'))row.hidden=row.dataset.tools!==mode
@@ -90,9 +138,11 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
     host.querySelector('.gx-dashed').hidden=!view.edges.some(e=>!e.enabled)
     el('scope').textContent=mode==='global'&&include?'拖动画布，点击节点或名称查看详情':
       mode==='cluster'&&!single?(schema.nodes.some(n=>n.subject)?'同一目录可归入同组，连线仅表示外键':'点击组名查看组内关系，点击节点或名称查看详情'):count(view)
+    if(view.interactive)el('scope').textContent=mode==='local'?count(view):'单击查看详情，双击查看局部图'
     if(list)el('scope').textContent=count(view)
     diagram.className=list?'kg-index':'gx-canvas'
     diagram.innerHTML=''
+    if(summary&&(list||!view.nodes.length))diagram.before(summary)
     if(!view.nodes.length){
       diagram.className='gx-empty'
       inspect.hidden=true
@@ -100,10 +150,16 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
       return
     }
     if(!list){
-      diagram.innerHTML='<svg class="gx-map" tabindex="0" aria-label="表关系图，方向键平移，加减键缩放，数字 0 重置"></svg>'+
+      // Keep the summary outside the zoomable SVG and the tooltip coordinate system.
+      const stage=summary?document.createElement('div'):diagram
+      if(summary){
+        stage.className='to-map-stage'
+        diagram.append(summary,stage)
+      }
+      stage.innerHTML='<svg class="gx-map" tabindex="0" aria-label="表关系图，方向键平移，加减键缩放，数字 0 重置"></svg>'+
         '<div class="gx-tip" hidden></div>'
-      map=drawMap(diagram,view,choose,i=>{el('cluster').value=String(i);render()},
-        scale=>el('scale').textContent=Math.round(scale*100)+'%')
+      map=drawMap(stage,view,choose,i=>{el('cluster').value=String(i);render()},
+        scale=>el('scale').textContent=Math.round(scale*100)+'%',{onEdge:edgeDetail,onLocal:local})
     }
     select(focus)
   }
@@ -115,7 +171,16 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
     render()
   }
   for(const b of host.querySelectorAll('[data-map-mode]'))b.onclick=()=>switchMode(b.dataset.mapMode)
-  if(back)el('back').onclick=back
+  function leaveMap(){
+    map?.destroy()
+    if(layout){
+      if(summary)layout.before(summary)
+      layout.classList.remove('to-expanded')
+      host.classList.remove('to-explorer')
+      layout.onkeydown=null
+    }
+  }
+  if(back)el('back').onclick=()=>{leaveMap();back()}
   for(const key of ['center','hops','cluster'])el(key).onchange=()=>render()
   pending.onchange=()=>{include=pending.checked;render(!list)}
   listBtn.onclick=()=>{list=!list;render(true)}
@@ -131,8 +196,8 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
     const action=e.target.closest('button')?.dataset.goto
     if(!action)return
     if(action==='clear'){select(null);return}
-    if(action==='local'){switchMode('local');return}
-    map?.destroy()
+    if(action==='local'){if(view.interactive)local(focus);else switchMode('local');return}
+    leaveMap()
     openPaths({[action]:index.byId.get(focus).table})
   }
   const search=el('search'),matches=el('matches')
@@ -160,7 +225,7 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
   search.onfocus=match
   matches.onclick=e=>locate(e.target.closest('button'))
   search.parentElement.onkeydown=e=>{
-    if(e.key==='Escape'){close();return}
+    if(e.key==='Escape'){if(!matches.hidden)e.preventDefault();close();return}
     if(e.key==='Enter'&&e.target===search){
       e.preventDefault();match();locate(matches.querySelector('button'))
     }
@@ -173,4 +238,5 @@ export function mountExplorer(host,schema,showFields,renderList,draft,back,openP
   }
   search.parentElement.onfocusout=e=>{if(!search.parentElement.contains(e.relatedTarget))close()}
   render()
+  if(interactive()&&index.byId.has(initial))select(initial,true)
 }

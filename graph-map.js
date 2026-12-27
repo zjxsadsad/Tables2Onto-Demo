@@ -1,17 +1,20 @@
 import {esc} from './ui.js'
 import {layoutGraph} from './graph-layout.js'
 
+// The same renderer also serves path previews and the original cluster view.
+const interactive=view=>view.interactive&&(view.mode==='global'||view.mode==='local')
+
 // Sibling references need distinct curves even when their directions differ.
 function paths(view,world) {
   const groups=new Map()
-  for(const edge of view.edges){
+  for(const [index,edge] of view.edges.entries()){
     const key=JSON.stringify([edge.from,edge.to].sort())
     if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(edge)
+    groups.get(key).push({edge,index})
   }
-  let html='',front=''
+  let hits='',html='',front=''
   const center=view.distance?world.points.find(p=>p.level===0):null
-  for(const siblings of groups.values())siblings.forEach((e,i)=>{
+  for(const siblings of groups.values())siblings.forEach(({edge:e,index},i)=>{
     const a=world.byId.get(e.from),b=world.byId.get(e.to)
     let d,lx,ly
     if(a===b){
@@ -42,17 +45,22 @@ function paths(view,world) {
     const cross=world.boxes.size&&a.group!==b.group
     const label=a.node.label+' · '+e.label+' → '+b.node.label+(e.enabled?'':'（候选）')
     const traced=view.mode==='route'||view.highlight?.has(e)
+    // Draw all wider targets underneath the real strokes. A thin visible edge
+    // then wins over an adjacent target, even for parallel keys and self-loops.
+    const target=interactive(view)?' data-edge-index="'+index+'" cursor="pointer"':''
+    if(target)hits+='<path class="gx-edge-hit"'+target+' d="'+d+'" fill="none" stroke="transparent" '+
+      'stroke-width="14" vector-effect="non-scaling-stroke" pointer-events="stroke" aria-hidden="true"/>'
     const stroke='<path class="kg-edge'+(e.enabled?'':' candidate')+(cross?' cross':'')+(traced?' traced':'')+
-      '" data-from="'+esc(e.from)+'" data-to="'+esc(e.to)+'" data-label="'+esc(e.label)+'" d="'+d+'"><title>'+esc(label)+'</title></path>'
+      '"'+target+' data-from="'+esc(e.from)+'" data-to="'+esc(e.to)+'" data-label="'+esc(e.label)+'" d="'+d+'"><title>'+esc(label)+'</title></path>'
     if(traced)front+=stroke
     else html+=stroke
     if((view.mode!=='cluster'||traced)&&view.nodes.length<=12&&view.edges.length<=14&&(world.w>500||siblings.length>1||a===b||traced)){
       const text=Array.from(e.label)
       const caption=text.length>18?text.slice(0,17).join('')+'…':e.label
-      front+='<text class="gx-verb" x="'+lx+'" y="'+(ly-6)+'">'+esc(caption)+'<title>'+esc(label)+'</title></text>'
+      front+='<text class="gx-verb"'+target+' x="'+lx+'" y="'+(ly-6)+'">'+esc(caption)+'<title>'+esc(label)+'</title></text>'
     }
   })
-  return html+front
+  return hits+html+front
 }
 
 const tone=i=>'var(--gx-'+(i%7)+')'
@@ -83,21 +91,27 @@ function mapMarkup(view,world){
 }
 
 // Labels occupy screen pixels, independent of zoom. Reserve the selected node first.
-function placeLabels(layer,world,camera,focus,neighbors,view) {
+function placeLabels(layer,world,camera,focus,neighbors,view,edge) {
   const {x,y,z,width,height}=camera
   const show=world.points.filter(p=>p.x*z+x>=0&&p.x*z+x<=width&&p.y*z+y>=0&&p.y*z+y<=height)
-  const priority=p=>p.id===focus?1e6:p.level===0||view.stops?.has(p.id)?5e5:neighbors.has(p.id)?1e5+p.degree:p.degree
+  const enhanced=interactive(view)
+  const isolated=p=>enhanced&&world.strip&&!p.degree&&world.isolates<=4
+  const priority=p=>p.id===focus?1e6:p.level===0||view.stops?.has(p.id)?5e5:neighbors.has(p.id)?1e5+p.degree:isolated(p)?1e4:p.degree
   show.sort((a,b)=>priority(b)-priority(a))
   const crowded=show.length>28
-  const max=crowded?Math.max(6,Math.floor(width*height/20000)):show.length
+  const max=crowded?Math.max(6,Math.floor(width*height/(enhanced?14500:20000))):show.length
   const used=[],html=[]
+  if(enhanced&&world.strip){
+    const baseline=y+(world.h-world.strip+13)*z
+    used.push({left:x,right:x+155*z,top:baseline-14*z,bottom:baseline+3*z})
+  }
   const ctx=layer.ownerDocument.createElement('canvas').getContext('2d')
   ctx.font='600 12px -apple-system, sans-serif'
   for(const p of show){
     if(html.length>=max)break
     const active=p.id===focus||p.level===0||view.stops?.has(p.id),near=neighbors.has(p.id)
     if(view.stops&&!active&&!near)continue
-    if(crowded&&!p.degree&&!active)continue
+    if(crowded&&!p.degree&&!active&&!isolated(p))continue
     // Keep clickable names inside their cluster and clear of its group heading.
     const box=world.boxes.get(view.groups[p.group])
     const left=box?Math.max(3,x+(box.x+4)*z):3
@@ -112,6 +126,7 @@ function placeLabels(layer,world,camera,focus,neighbors,view) {
     const cx=p.x*z+x,cy=p.y*z+y
     const pad=p.r*z+5
     const spots=[[cx-size/2,cy+pad],[cx-size/2,cy-pad-21],[cx+pad,cy-10],[cx-pad-size,cy-10]]
+    if(isolated(p))spots.unshift(...spots.splice(2,2))
     if(view.distance&&p.level&&cy<height/2)spots.unshift(spots.splice(1,1)[0])
     let chosen
     for(const [sx,ty] of spots){
@@ -127,7 +142,7 @@ function placeLabels(layer,world,camera,focus,neighbors,view) {
     }
     if(!chosen)continue
     used.push(chosen)
-    html.push('<g data-node-label="'+esc(p.id)+'" transform="translate('+chosen.left+' '+chosen.top+')" class="'+(active?'current':focus&&!near?'quiet':'')+
+    html.push('<g data-node-label="'+esc(p.id)+'" transform="translate('+chosen.left+' '+chosen.top+')" class="'+(active?'current':(focus||edge)&&!near?'quiet':'')+
       '"><rect width="'+size+'" height="21" rx="5"/><text x="6" y="14.5">'+esc(text)+'</text></g>')
   }
   layer.innerHTML=html.join('')
@@ -138,12 +153,21 @@ function conceptAt(target){
   return data?.concept||data?.nodeLabel||null
 }
 
-export function drawMap(host,view,choose,openGroup,updateScale) {
+export function drawMap(host,view,choose,openGroup,updateScale,callbacks={}) {
   const svg=host.querySelector('.gx-map'),tip=host.querySelector('.gx-tip')
   const camera={width:0,height:0,z:1,x:0,y:0}
+  const enhanced=interactive(view)
   let world,focus=view.focus,neighbors=new Set(),pending,stopped=false
+  let picked=-1,clickTimer,hovered,locating=false
   const touches=new Map()
   let origin,dragged=false
+  const edgeAt=target=>enhanced?target.closest('[data-edge-index]')?.dataset.edgeIndex:undefined
+  function hover(index){
+    if(hovered?.dataset.edgeIndex===index)return
+    hovered?.classList.remove('gx-hover')
+    hovered=index===undefined?null:svg.querySelector('.kg-edge[data-edge-index="'+index+'"]')
+    hovered?.classList.add('gx-hover')
+  }
   const loc=e=>{
     const r=svg.getBoundingClientRect()
     return {x:e.clientX-r.left,y:e.clientY-r.top}
@@ -158,10 +182,11 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
     updateScale(camera.zoom)
     cancelAnimationFrame(pending)
     pending=requestAnimationFrame(()=>{
-      if(!stopped)placeLabels(svg.querySelector('.gx-labels'),world,camera,focus,neighbors,view)
+      if(!stopped)placeLabels(svg.querySelector('.gx-labels'),world,camera,focus,neighbors,view,picked>=0)
     })
   }
   function zoom(factor,at={x:camera.width/2,y:camera.height/2}){
+    locating=false
     const prev=camera.zoom
     camera.zoom=factor?Math.min(Math.max(6,3/camera.fit),Math.max(.45,prev*factor)):1
     camera.z=camera.fit*camera.zoom
@@ -169,21 +194,47 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
     camera.y=factor?at.y+(camera.y-at.y)*camera.zoom/prev:0
     paint()
   }
-  function select(id,locate=false){
-    focus=id
+  function highlight(){
     neighbors=new Set()
     for(const el of svg.querySelectorAll('.kg-edge')){
-      const {from,to}=el.dataset
-      const near=from===id||to===id
+      const {from,to,edgeIndex}=el.dataset
+      const near=picked>=0?Number(edgeIndex)===picked:from===focus||to===focus
       if(near){neighbors.add(from);neighbors.add(to)}
       el.classList.toggle('gx-near',near)
+      if(enhanced)el.classList.toggle('gx-picked',picked>=0&&near)
     }
     for(const el of svg.querySelectorAll('[data-concept]')){
-      el.setAttribute('aria-pressed',String(el.dataset.concept===id))
+      el.setAttribute('aria-pressed',String(el.dataset.concept===focus))
       el.classList.toggle('gx-near',neighbors.has(el.dataset.concept))
     }
-    svg.classList.toggle('gx-focused',!!id)
-    if(locate&&world.byId.has(id)){
+    svg.classList.toggle('gx-focused',!!focus||picked>=0)
+  }
+  // A jump from the directory should keep the linked concepts on screen
+  // when the inspector opens. User zoom and pan take precedence afterwards.
+  function frameSelection(){
+    const p=world.byId.get(focus)
+    if(!p)return
+    let left=p.x,right=p.x,top=p.y,bottom=p.y
+    for(const id of neighbors){
+      const q=world.byId.get(id)
+      left=Math.min(left,q.x);right=Math.max(right,q.x)
+      top=Math.min(top,q.y);bottom=Math.max(bottom,q.y)
+    }
+    const {width,height,fit}=camera
+    camera.z=Math.max(fit*.8,Math.min(fit*1.55,(width-64)/(right-left||1),(height-72)/(bottom-top||1)))
+    camera.zoom=camera.z/fit
+    camera.x=width/2-(left+right)*camera.z/2
+    camera.y=height/2-(top+bottom)*camera.z/2
+  }
+  function select(id,locate=false){
+    clearTimeout(clickTimer)
+    focus=id
+    picked=-1
+    locating=enhanced&&locate
+    if(!world)return
+    highlight()
+    if(locating)frameSelection()
+    else if(locate&&world.byId.has(id)){
       const p=world.byId.get(id)
       camera.zoom=Math.max(camera.zoom,1.55)
       camera.z=camera.fit*camera.zoom
@@ -192,18 +243,50 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
     }
     paint()
   }
+  function selectEdge(edge){
+    if(!enhanced)return
+    clearTimeout(clickTimer)
+    focus=null
+    locating=false
+    picked=view.edges.indexOf(edge)
+    if(!world)return
+    highlight()
+    paint()
+  }
   function size(){
     if(!svg.isConnected){destroy();return}
     const width=svg.clientWidth,height=svg.clientHeight
     if(!width||!height||width===camera.width&&height===camera.height)return
+    // Opening the inspector changes the viewport. Keep a searched node
+    // centred and retain the current zoom, instead of resetting the camera.
+    const prev=enhanced&&world
+    const anchorId=focus??view.edges[picked]?.from
+    const prior=prev&&prev.byId.get(anchorId)
+    const zoom=prev?camera.zoom:1
+    const wasMoved=prev&&(zoom!==1||camera.x||camera.y)
     world=layoutGraph(view,width,height)
-    Object.assign(camera,{width,height,z:width/world.w,fit:width/world.w,x:0,y:0,zoom:1})
+    const anchor=world.byId.get(anchorId)
+    const fit=width/world.w,z=fit*zoom
+    let x=0,y=0
+    if(wasMoved){
+      x=camera.x*width/camera.width
+      y=camera.y*height/camera.height
+      if(prior&&anchor){
+        x+=prior.x*camera.z*width/camera.width-anchor.x*z
+        y+=prior.y*camera.z*height/camera.height-anchor.y*z
+      }
+    }
+    Object.assign(camera,{width,height,z,fit,x,y,zoom})
+    hover(undefined)
+    tip.hidden=true
     svg.classList.toggle('gx-context',!!view.highlight)
     svg.innerHTML=mapMarkup(view,world)
-    select(focus)
+    highlight()
+    if(locating)frameSelection()
+    paint()
   }
   const observer=new ResizeObserver(size)
-  function destroy(){stopped=true;observer.disconnect();cancelAnimationFrame(pending)}
+  function destroy(){stopped=true;observer.disconnect();cancelAnimationFrame(pending);clearTimeout(clickTimer)}
   size()
   observer.observe(svg)
   svg.onpointerdown=e=>{
@@ -218,13 +301,14 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
     if(!touches.size)svg.classList.remove('moving')
   }
   svg.onpointerup=svg.onpointercancel=svg.onlostpointercapture=end
-  svg.onpointerleave=e=>{tip.hidden=true;if(!svg.hasPointerCapture(e.pointerId))end(e)}
+  svg.onpointerleave=e=>{tip.hidden=true;hover(undefined);if(!svg.hasPointerCapture(e.pointerId))end(e)}
   svg.onpointermove=e=>{
     const pos=loc(e)
     const prior=touches.get(e.pointerId)
     if(prior){
       if(!dragged&&Math.hypot(pos.x-origin.x,pos.y-origin.y)<4)return
       dragged=true
+      locating=false
       svg.setPointerCapture(e.pointerId)
       svg.classList.add('moving')
       touches.set(e.pointerId,pos)
@@ -238,19 +322,37 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
       return
     }
     const id=conceptAt(e.target)
-    tip.hidden=!id
-    if(id){
+    const index=edgeAt(e.target)
+    hover(index)
+    tip.hidden=!id&&!hovered
+    if(id||hovered){
       const p=world.byId.get(id)
-      tip.textContent=p.node.label+' · '+p.degree+' 条关联'
+      tip.textContent=p?p.node.label+' · '+p.degree+' 条关联':hovered.querySelector('title').textContent
       tip.style.left=Math.max(5,Math.min(camera.width-tip.offsetWidth-6,pos.x+12))+'px'
       tip.style.top=Math.max(5,Math.min(camera.height-tip.offsetHeight-5,pos.y+14))+'px'
     }
   }
   svg.onclick=e=>{
     if(dragged)return
+    clearTimeout(clickTimer)
     const group=e.target.closest('[data-group]')
     if(group){openGroup(Number(group.dataset.group));return}
-    choose(conceptAt(e.target))
+    const index=edgeAt(e.target)
+    if(index!==undefined&&callbacks.onEdge){callbacks.onEdge(view.edges[index]);return}
+    const id=conceptAt(e.target)
+    // Let a double click finish before opening the inspector can move
+    // its target. Programmatic clicks from the agent are immediate.
+    if(enhanced&&id&&callbacks.onLocal&&e.detail>0){
+      if(e.detail===1)clickTimer=setTimeout(()=>{if(svg.isConnected)choose(id)},250)
+      return
+    }
+    choose(id)
+  }
+  if(enhanced&&callbacks.onLocal)svg.ondblclick=e=>{
+    const id=conceptAt(e.target)
+    if(!id||dragged)return
+    clearTimeout(clickTimer)
+    callbacks.onLocal(id)
   }
   svg.onwheel=e=>{
     if(!e.ctrlKey&&!e.metaKey&&document.activeElement!==svg)return
@@ -259,10 +361,10 @@ export function drawMap(host,view,choose,openGroup,updateScale) {
     zoom(e.deltaY<0?1.15:1/1.15,loc(e))
   }
   svg.onkeydown=e=>{
-    if(e.key==='Escape'){choose(null);return}
+    if(e.key==='Escape'){clearTimeout(clickTimer);choose(null);return}
     if(['+','=','-','0'].includes(e.key)){e.preventDefault();zoom(e.key==='0'?0:e.key==='-' ? .8 : 1.25);return}
     const dir={ArrowUp:[0,1],ArrowDown:[0,-1],ArrowLeft:[1,0],ArrowRight:[-1,0]}[e.key]
-    if(dir){e.preventDefault();camera.x+=dir[0]*50;camera.y+=dir[1]*50;paint()}
+    if(dir){e.preventDefault();locating=false;camera.x+=dir[0]*50;camera.y+=dir[1]*50;paint()}
   }
-  return {select,zoom,destroy}
+  return {select,selectEdge,zoom,destroy}
 }

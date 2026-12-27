@@ -64,7 +64,7 @@ function showMenu(){
       '<span class="scene-mark">'+(active?icon('tick'):'')+'</span></button>'
   }).join('')
   $('#current-project b').textContent=current.name
-  $('#summary').textContent=current.snapshot.table_count+' 张表 · '+fmt(current.snapshot.row_count)+' 行合成数据'
+  $('#current-project').title=current.snapshot.table_count+' 张表 · '+fmt(current.snapshot.row_count)+' 行合成数据，点击切换项目'
 }
 function go(view,key=current?.key){
   if(!key)return
@@ -84,7 +84,7 @@ document.addEventListener('click',e=>{
 })
 function models(){
   content.innerHTML='<section id="models"><div class="demo-title"><h1>模型管理</h1><span class="demo-badge">界面预览</span></div>'+
-    '<div class="model-tabs"><button aria-selected="true">本地模型</button><button aria-selected="false">云端模型</button></div>'+
+    '<div class="model-tabs module-tabs"><button aria-selected="true">本地模型</button><button aria-selected="false">云端模型</button></div>'+
     '<p id="models-notice">此页面展示模型配置方式。在线版不会连接模型，也不需要填写密钥。</p><div id="model-demo"></div></section>'
   for(const b of all('.model-tabs button'))b.onclick=()=>{
     for(const tab of all('.model-tabs button'))tab.setAttribute('aria-selected',String(tab===b))
@@ -135,10 +135,11 @@ async function render(){
   content.innerHTML='<p class="lead">正在加载 '+esc(d.name)+'…</p>'
   $('#scroll').scrollTop=0
   try{
-    ui.info=await api('overview')
+    // Keep the same snapshot object for the catalog and table-list selection.
+    ui.info=d.info??=await api('overview')
     if(token!==serial)return
     const v=ui.info.draft=ui.info.latest
-    $('#version').textContent='草案 v'+v.number+' · 只读演示'
+    $('#version').textContent='只读演示'
     $('#draft-tag').textContent='草案 v'+v.number
     content.replaceChildren()
     if(view==='modeling'){

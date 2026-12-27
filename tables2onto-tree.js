@@ -129,8 +129,37 @@ function sourceRow(s,d,query,graph){
     !!query&&[label,s.table].some(v=>v.toLowerCase().includes(query)))
 }
 
-function attribute(a,d,query,expand){
-  const columns=a.sources||a.origins.filter(Boolean)
+const origins=a=>a.sources||a.origins.filter(Boolean)
+const fieldKey=col=>JSON.stringify([col.table,col.column])
+
+// Only use declared keys visible in the current mapping. A directory hit
+// alone never establishes a relationship, even for identically named fields.
+function indexTargets(relations){
+  const targets=new Map()
+  for(const edge of relations){
+    if(!edge.id||edge.from_columns.length!==edge.to_columns.length)continue
+    edge.from_columns.forEach((column,i)=>{
+      const key=fieldKey({table:edge.from_table,column})
+      add(targets,key,{edge,i})
+    })
+  }
+  return targets
+}
+function targetLink({edge,i}){
+  const target=edge.to_table+'.'+edge.to_columns[i]
+  const part=edge.from_columns.length>1?'（复合键 '+(i+1)+'/'+edge.from_columns.length+'）':''
+  return '<button type="button" class="to-field-link" data-to-edge="'+esc(edge.id)+'" aria-label="查看外键 '+
+    esc(edge.from_table+'.'+edge.from_columns[i]+' 指向 '+target+part)+'">'+icon('arrow')+'<span>'+esc(target+part)+'</span></button>'
+}
+function originHint(columns,number){
+  const tables=[...new Set(columns.map(c=>c.table))]
+  const text=tables.length===1?esc(tables[0]):fmt(tables.length)+' 张表'
+  const candidates=new Set(columns.filter(c=>c.candidate).map(c=>c.table)).size
+  const extra=candidates?(candidates===tables.length?' · 候选':' · 含 '+fmt(candidates)+' 张候选'):''
+  return '<span class="to-origin-hint">'+text+extra+'</span><span class="to-origin-count">'+number+'</span>'
+}
+function attribute(a,d,query,expand,targets){
+  const columns=origins(a)
   const primary=[],other=[]
   let showOther=false
   for(const col of columns){
@@ -140,7 +169,11 @@ function attribute(a,d,query,expand){
       col.primary||col.role==='primary_key'?'主键':s?.grain.rows_per_parent==='many_possible'?'一对多':
       s?.grain.rows_per_parent==='at_most_one'?'一对一':col.candidate?'待核对':
       s&&['history','partition'].includes(kind(s))?s.grain.description:col.type
-    const row=leaf('<code>'+esc(col.table)+'.<strong>'+esc(col.column)+'</strong></code>',note?detailText(note):'')
+    const destinations=targets?.get(fieldKey(col))
+    const column='<code>'+esc(col.table)+'.<strong>'+esc(col.column)+'</strong></code>'
+    const badge=targets&&col.candidate&&note!=='待核对'?['候选',note].filter(Boolean).join(' · '):note
+    const row=destinations?'<div class="to-leaf to-field-origin">'+column+destinations.map(targetLink).join('')+
+      (badge?detailText(badge):'')+'</div>':leaf(column,badge?detailText(badge):'')
     if(secondary){
       other.push(row)
       if(query&&(col.table+'.'+col.column).toLowerCase().includes(query))showOther=true
@@ -151,17 +184,18 @@ function attribute(a,d,query,expand){
   const matched=query&&[a.name,a.label,...(a.aliases||[]),...columns.map(c=>c.table+'.'+c.column)].some(n=>n.toLowerCase().includes(query))
   const number=other.length&&primary.length?fmt(primary.length)+' 个字段 · 另有 '+fmt(other.length)+' 处':fmt(columns.length)+' 个字段'
   const title='<b>'+esc(a.label)+'</b>'+(!d&&a.name!==a.label?detailText(a.name):'')+
-    '<span class="to-tree-note">'+number+'</span>'
+    '<span class="to-tree-note">'+(targets?originHint(columns,number):number)+'</span>'
   const more=other.length&&primary.length?folder('to-more-sources','其他来源'+count(other.length),other.join(''),showOther):other.join('')
   return folder('to-attribute',title,primary.join('')+more,expand||matched)
 }
 
-export function conceptTree(c,links,term='',graph=false){
+export function conceptTree(c,links,term='',graph=false,relations=[]){
   const d=c.directory,search=term.trim().toLowerCase()
   const label=displayName(c)
   const query=search===label.toLowerCase()?'':search
   const sources=d?.sources||c.names.map(table=>({table,grain:{group:'main',primary_key:[],parent_links:[]}}))
-  const branch=(css,glyph,name,items,empty,refs=[])=>folder('to-'+css+'-branch',tag(glyph,name,items.length+refs.length),
+  const branchClass=(name,size)=>'to-'+name+'-branch'+(!graph&&!size?' to-branch-empty':'')
+  const branch=(css,glyph,name,items,empty,refs=[])=>folder(branchClass(css,items.length+refs.length),tag(glyph,name,items.length+refs.length),
     items.map(s=>sourceRow(s,d||{label},query,graph)).join('')+refs.join('')||leaf(empty),items.length+refs.length>0)
   const attrs=[...(d?.attributes||c.fields)]
   if(d){
@@ -184,17 +218,27 @@ export function conceptTree(c,links,term='',graph=false){
       add(parents,e.to_table,e)
   }
   const refs=[...parents].map(([name,edges])=>folder('to-source',icon('table')+'<code>'+esc(name)+'</code>'+
-    detailText('外键关联 · '+[...new Set(edges.map(e=>e.cardinality))].join(' / ')),edges.map(e=>evidence(e,graph)).join(''),false))
+    detailText('外键关联 · '+[...new Set(edges.map(e=>e.cardinality))].join(' / ')),edges.map(e=>evidence(e,graph)).join(''),!graph&&parents.size===1))
   const relationships=[...links].map(([peer,rows])=>{
     const ratios=[...new Set(rows.map(r=>r.ratio).filter(Boolean))]
     const title='<b>'+esc(label)+' → '+esc(peer)+'</b>'+detailText(ratios.join(' / ')+(rows.length>1?' · '+fmt(rows.length)+' 条外键':''))
     return folder('to-business',title,rows.map(({edge})=>evidence(edge,graph)).join(''),false)
   }).join('')
+  const targets=graph?null:indexTargets(relations)
+  // Show one real reference, not a duplicate key used for internal binding.
+  // When searching, open only matching attributes instead.
+  const example=targets&&!query&&attrs.find(a=>{
+    const columns=origins(a)
+    return columns.length>0&&columns.every(col=>col.role!=='primary_key'&&!col.primary)&&
+      columns.some(col=>!col.candidate&&targets.get(fieldKey(col))?.some(({edge})=>!edge.binding_only))
+  })
   return '<div class="to-tree">'+
     branch('table','data','主体资料',sources.filter(isMain),'没有独立的主体表，请查看其他来源。')+
     branch('history','layers','冗余资料',sources.filter(s=>section(s)==='replica'),'没有识别到备份或副本。')+
     branch('related','branch','关联资料',sources.filter(s=>section(s)==='related'),'没有其他关联资料。',refs)+
-    folder('to-attr-branch',tag('layers','属性映射',attrs.length),attrs.map(a=>attribute(a,d,query,attrs.length<=4)).join('')||leaf('没有可见的属性映射。'),!graph||attrs.length<=4)+
-    folder('to-relation-branch',tag('branch','业务关系',links.size),
-      relationships||leaf('没有其他已启用的直接业务关系。'),!graph)+'</div>'
+    folder(branchClass('attr',attrs.length),tag('layers','属性映射',attrs.length)+(graph?'':detailText('来源表')),
+      attrs.map(a=>attribute(a,d,query,graph?attrs.length<=4:a===example,targets)).join('')||leaf('没有可见的属性映射。'),
+      graph?attrs.length<=4:attrs.length>0)+
+    folder(branchClass('relation',links.size),tag('branch','业务关系',links.size),
+      relationships||leaf('没有其他已启用的直接业务关系。'),!graph&&links.size>0)+'</div>'
 }

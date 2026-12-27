@@ -18,6 +18,18 @@ const count=n=>Number.isFinite(n)?fmt(n):'—'
 const method=m=>methods[m.kind]||m.item?.label?.split(' · ').at(-1)||'来源映射'
 const escapedList=names=>names.map(esc).join('、')
 const session=new WeakMap()
+// One-shot links only. Never reuse a selection from a different project/version.
+let destination
+function goTo(ui,version,page,selection){
+  destination={sid:ui.sid,version:version.id,page,selection}
+  if(ui.show)ui.show(page)
+  else location.hash=page
+}
+function takeSelection(ui,version,page){
+  const next=destination
+  destination=null
+  if(next?.sid===ui.sid&&next.version===version.id&&next.page===page)return next.selection
+}
 function sourceLabel(name){
   const end=Math.max(name.lastIndexOf('.'),name.lastIndexOf(':'))
   return end<0?esc(name):'<span class="to-prefix">'+esc(name.slice(0,end+1))+'</span><wbr>'+esc(name.slice(end+1))
@@ -102,17 +114,20 @@ function fields(m){
     f.origins.map(c=>c?'<td> '+esc(c.column)+' <small>'+esc(c.type)+(c.primary?' · 主键':'')+'</small></td>':'<td>—</td>').join('')+
     '</tr>').join('')+'</tbody></table></div>'
 }
-function conceptView(c,model,mode,term,graph=false){
+function conceptView(c,model,mode,term,context='model'){
   const toggle=['结构树','映射表'].map((name,i)=>'<button data-to-mode="'+i+'" aria-pressed="'+(i===mode)+'">'+name+'</button>').join('')
   const d=c.directory
-  const hint=!mode&&d?'目录收录 '+fmt(d.sources.length)+' 张表 · 当前映射 '+fmt(c.names.length)+' 张表':
-    esc(method(c))+(c.rows!=null?' · '+fmt(c.rows)+' 行':'')
-  return '<div class="to-concept-head"><span class="to-symbol">'+icon('layers')+'</span><div><h2>'+(mode?esc(c.label):conceptTitle(c))+'</h2>'+
+  const different=d&&(d.sources.length!==c.names.length||d.sources.some(s=>s.candidate||!c.names.includes(s.table)))
+  const graph=context!=='model',catalog=context==='catalog'
+  const hint=!mode&&d&&(catalog||different)?'目录收录 '+fmt(d.sources.length)+' 张表 · 当前映射 '+fmt(c.names.length)+' 张表':
+    (!catalog?fmt(c.names.length)+' 张来源表 · ':'')+esc(method(c))+((mode||catalog)&&c.rows!=null?' · '+fmt(c.rows)+' 行':'')
+  const jump=graph?'':'<button class="to-locate" data-to-graph="'+esc(c.id)+'" title="在图谱中定位" aria-label="在图谱中定位'+esc(c.label)+'">'+icon('graph')+'</button>'
+  return '<div class="to-concept-head">'+(graph?'<span class="to-symbol">'+icon('layers')+'</span>':'')+'<div><h2>'+(mode?esc(c.label):conceptTitle(c))+'</h2>'+
     '<small>'+hint+'</small></div>'+
-    '<div class="to-switch" role="group" aria-label="概念视图">'+toggle+'</div></div>'+
+    '<div class="to-switch" role="group" aria-label="概念视图">'+toggle+'</div>'+jump+'</div>'+
     (mode===1?(graph?'':flow(c,model,false))+fields(c):
-      (d?'<div class="to-index-note">选中 '+esc(c.label)+'。目录包含候选来源，实际取数请看映射表。</div>':'')+
-      conceptTree(c,relatedConcepts(c,model.relations),term,graph))
+      (d&&(catalog||different||d.label!==c.label)?'<div class="to-index-note">选中 '+esc(c.label)+'。目录包含候选来源，实际取数请看映射表。</div>':'')+
+      conceptTree(c,relatedConcepts(c,model.relations),term,graph,model.relations))
 }
 function relationship(e){
   const side=(c,n,list)=>'<button class="to-end" data-to-concept="'+esc(c.id)+'">'+icon('layers')+'<span>'+
@@ -149,20 +164,24 @@ function row(m,tab,active,selected){
   const current=selected.has(m.id)?'selected':m.state
   const mark=tab==='matches'?status(current):tab==='concepts'?'<small>'+m.names.length+' 张表</small>':''
   const text=tab==='relations'?m.names.join(' → '):m.names.join(' + ')||m.item.source
+  const simple=tab==='concepts'&&m.names.length===1
+  const sub=simple&&m.label===text?fmt(m.fields.length)+' 个可见属性 · '+esc(method(m)):esc(text)
   return '<button class="to-row" data-t2o-row="'+esc(m.id)+'" title="'+esc(text)+'" aria-current="'+active+'">'+
-    '<span>'+icon(tab==='relations'?'branch':tab==='concepts'?'layers':'table')+'<b>'+esc(m.label)+'</b>'+mark+'</span>'+
-    '<small>'+esc(text)+'</small></button>'
+    '<span>'+icon(tab==='relations'?'branch':simple?'cube':tab==='concepts'?'layers':'table')+'<b>'+esc(m.label)+'</b>'+mark+'</span>'+
+    '<small>'+sub+'</small></button>'
 }
 
 export function mountTables(panel,ui,version){
   panel.classList.add('t2o')
+  panel.setAttribute('aria-label','Tables2Onto 自动建模')
+  let initial=takeSelection(ui,version,'modeling')
   const sid=ui.sid
   const live=()=>panel.isConnected&&sid===ui.sid&&version===(ui.info.draft||ui.info.active)
   const q=s=>panel.querySelector(s)
   let preview,model,busy=false,tab='matches',mode=0,warning=''
   const selected=new Set(),views={}
   for(const id of Object.keys(tabs))views[id]={term:'',status:'',focus:null,limit:50}
-  panel.innerHTML='<div class="to-top"><div><h1>本体构建</h1><span class="to-brand">Tables2Onto</span></div>'+
+  panel.innerHTML='<div class="to-top">'+
     '</div>'+
     '<div class="to-summary" role="status">正在核对表结构与匹配依据…</div>'+
     '<div class="to-message" role="alert" hidden></div><div class="to-body"></div>'
@@ -180,29 +199,35 @@ export function mountTables(panel,ui,version){
     const change=picks.every(m=>m.names.length>1)?picks.reduce((n,m)=>n+m.names.length-1,0):null
     const ready=model.matches.filter(m=>m.state==='ready')
     const potential=ready.every(m=>m.names.length>1)?ready.reduce((a,m)=>a+m.names.length-1,0):null
-    const project=change?'<span class="to-delta">选入后 '+fmt(n-change)+' 个概念</span>':
-      potential?'<span class="to-delta">'+fmt(ready.length)+' 组可整合，全部选入后 '+fmt(n-potential)+' 个概念</span>':''
-    const counts='<b>'+fmt(total)+'</b> 张表 '+icon('arrow')+' <b>'+fmt(n)+'</b> 个概念'+
-      '<span class="to-attr">'+fmt(size)+' 个属性</span>'+project
+    const readyButton=q('[data-to-ready]')
+    if(readyButton){
+      readyButton.hidden=!!picks.length||!potential
+      readyButton.innerHTML=fmt(ready.length)+' 组可整合'+icon('diagonal')
+      readyButton.title='全部选入后 '+fmt(n-potential)+' 个概念'
+    }
+    const counts='<span class="to-counts"><b>'+fmt(total)+'</b> 张物理表 '+icon('arrow')+' <b>'+fmt(n)+'</b> 个概念</span>'+
+      '<span class="to-attr">'+fmt(size)+' 个属性</span>'+
+      (change?'<span class="to-delta">选入后 '+fmt(n-change)+' 个概念</span>':'')
     q('.to-summary').innerHTML=publishedTag(version)+counts
 
   }
   function view(){
     body.innerHTML=warning+'<div class="to-nav" role="group" aria-label="本体建模">'+Object.entries(tabs).map(([id,[label,glyph]])=>
       '<button data-t2o-tab="'+id+'" aria-pressed="'+(id===tab)+'">'+icon(glyph)+label+'<span>'+fmt(model[id].length)+'</span></button>').join('')+
-      '<button class="to-picked" data-to-picked hidden></button></div>'+
+      '<button class="to-picked" data-to-ready hidden></button><button class="to-picked" data-to-picked hidden></button></div>'+
       '<div class="to-split"><div class="to-rail"><div class="to-search">'+icon('search')+
-      '<label for="t2o-filter">搜索</label><input type="search" id="t2o-filter" aria-label="搜索表、概念或字段" placeholder="表、概念或字段" autocomplete="off"></div>'+
+      '<input type="search" id="t2o-filter" aria-label="搜索表、概念或字段" placeholder="搜索概念、表或字段" autocomplete="off"></div>'+
       '<div class="to-filters"><label for="to-state">'+({matches:'状态',concepts:'来源',relations:'类型'})[tab]+'</label>'+
-      '<select id="to-state"></select></div><div class="to-list" aria-label="匹配结果"></div></div>'+
+      '<select id="to-state"></select><small class="to-found" role="status"></small></div><div class="to-list" aria-label="匹配结果"></div></div>'+
       '<section data-t2o-detail aria-label="映射详情"></section></div>'
     if(tab==='relations'&&model.hiddenRelations)q('.to-nav').insertAdjacentHTML('afterend',
       '<p class="to-help">另有 '+fmt(model.hiddenRelations)+' 组外键涉及受限字段，已隐藏。</p>')
     summary()
     const v=views[tab],input=q('#t2o-filter'),select=q('#to-state')
     const filters=tab==='matches'?[['','全部建议'],...Object.entries(statuses).filter(([s])=>s==='selected'||model.matches.some(m=>m.state===s))]:
-      tab==='concepts'?[['','全部概念'],['multi','多表映射'],['single','单表映射']]:
-      [['','全部声明外键'],['multi','复合外键'],['binding','概念内部映射']]
+      tab==='concepts'?[['','全部概念'],['multi','多表映射'],['single','单表映射'],
+        ...[...new Set(model.concepts.map(c=>c.kind))].filter(k=>k!=='direct'&&methods[k]).map(k=>[k,methods[k]])]:
+      [['','全部声明外键'],['multi','复合外键'],['external','概念间外键'],['binding','概念内部映射']]
     select.innerHTML=filters.map(([s,label])=>option(s,label)).join('')
     select.value=v.status;input.value=v.term
     input.oninput=()=>{v.term=input.value;v.limit=50;list(true)}
@@ -219,8 +244,8 @@ export function mountTables(panel,ui,version){
       if(term&&!m.search.includes(term))return false
       if(!scope)return true
       if(tab==='matches')return scope===(selected.has(m.id)?'selected':m.state)
-      if(tab==='concepts')return scope==='multi'?m.names.length>1:m.names.length===1
-      return scope==='multi'?m.from_columns.length>1:m.binding_only
+      if(tab==='concepts')return scope==='multi'?m.names.length>1:scope==='single'?m.names.length===1:m.kind===scope
+      return scope==='multi'?m.from_columns.length>1:scope==='external'?!m.binding_only:m.binding_only
     })
     if(tab==='concepts'&&term){
       const rank=m=>[m.label,...m.names].some(n=>n.toLowerCase()===term)?0:
@@ -232,6 +257,7 @@ export function mountTables(panel,ui,version){
     const index=rows.findIndex(m=>m.id===v.focus)
     if(index>=v.limit)v.limit=index+1
     const el=q('.to-list')
+    q('.to-found').textContent=fmt(rows.length)+({matches:' 组',concepts:' 个概念',relations:' 条'})[tab]
     if(reset)el.scrollTop=0
     const pager=(offset,label)=>'<button class="to-page" aria-label="'+label+'" data-step="'+offset+'"'+
       (rows[index+offset]?' data-focus="'+esc(rows[index+offset].id)+'"':' disabled')+'>'+icon('arrow')+'</button>'
@@ -257,6 +283,11 @@ export function mountTables(panel,ui,version){
     if(!b||busy)return
     const d=b.dataset,v=views[tab]
     if(d.t2oTab)return switchTo(d.t2oTab)
+    if(d.toReady!==undefined){
+      Object.assign(views.matches,{term:'',status:'ready',focus:null})
+      return switchTo('matches')
+    }
+    if(d.toGraph)return goTo(ui,version,'graph',{id:d.toGraph})
     if(d.toPicked!==undefined){
       Object.assign(views.matches,{term:'',status:'selected',focus:null})
       return switchTo('matches')
@@ -300,6 +331,11 @@ export function mountTables(panel,ui,version){
       session.set(version,{fingerprint:data.fingerprint,selected})
       if(previous&&!valid)showError('匹配依据已更新，请重新选择。')
       if(!model.matches.length)tab='concepts'
+      if(initial){
+        tab=initial.tab
+        Object.assign(views[tab],{focus:initial.id,status:initial.status||''})
+        initial=null
+      }
       const notices=[]
       if(version.tables2onto&&!directory)notices.push('概念目录未加载，仅显示当前映射。请刷新页面。')
       if(!data.tables2onto&&!version.tables2onto)notices.push('当前服务未提供 Tables2Onto 结果，仅展示原表结构。')
@@ -308,6 +344,7 @@ export function mountTables(panel,ui,version){
       warning=notices.length?'<div class="to-warning">'+notices.map(esc).join(' ')+
         (model.base?'<button data-to-base>仅生成基础映射</button>':'')+'</div>':''
       view()
+      if(views[tab].focus)q('.to-row[aria-current=true]')?.scrollIntoView({block:'nearest'})
     }catch(e){
       if(!live())return
       showError(e.message)
@@ -325,35 +362,97 @@ export async function tableGraph(ui,version){
   const host=document.querySelector('#content')
   const info=ui.info, model=readModel(info,version)
   const combined=model.concepts.filter(c=>c.names.length>1)
-  host.innerHTML='<div class="to-graph-title"><h1>知识图谱</h1>'+publishedTag(version)+
-    '</div><p class="lead">'+fmt(model.tables.size)+' 张物理表映射到 '+fmt(model.concepts.length)+' 个概念'+
-    '，显示 '+fmt(model.relations.filter(e=>!e.binding_only).length)+' 条概念间的声明外键。</p>'+
+  const initial=takeSelection(ui,version,'graph')
+  const internal=model.relations.filter(e=>e.binding_only).length
+  const goModel=selection=>goTo(ui,version,'modeling',selection)
+  host.innerHTML='<div class="to-graph-title">'+publishedTag(version)+
+    '<span class="to-counts"><b>'+fmt(model.tables.size)+'</b> 张物理表 '+icon('arrow')+' <b>'+fmt(model.concepts.length)+'</b> 个概念</span>'+
+    '<span>概念间外键 <b>'+fmt(model.relations.length-internal)+'</b> 条</span>'+
+    (internal?'<button data-to-internal>概念内外键 '+fmt(internal)+' 条'+icon('diagonal')+'</button>':'')+'</div>'+
     '<div class="to-graph-layout"><section id="kg" aria-label="本体概念与声明外键"></section>'+
     '<section id="edges" class="to-review" aria-label="概念详情"></section></div>'
   const edges=host.querySelector('#edges')
+  const kg=host.querySelector('#kg')
+  if(initial?.id)kg.dataset.initialConcept=initial.id
+  host.querySelector('[data-to-internal]')?.addEventListener('click',()=>goModel({tab:'relations',status:'binding'}))
   const directory=await loadDirectory(ui,version)
   if(!edges.isConnected)return
   attachDirectory(model,directory)
   const graph=graphProjection(version,model)
   if(version.tables2onto&&!directory)edges.parentNode.insertAdjacentHTML('beforebegin',
     '<p class="to-help">概念目录未加载，仅显示当前映射。请刷新页面。</p>')
-  function inspect(id,reset){
+  const byRelation=new Map(model.relations.map(e=>[e.id,e]))
+  function inspect(id,reset,visible,tools){
     const c=model.concepts.find(item=>item.id===id)
-    edges.classList.toggle('to-selected',!!c)
+    const edge=tools?.edge&&byRelation.get(tools.edge.relation.id)
+    edges.classList.toggle('to-selected',!!(c||edge))
+    edges.classList.toggle('to-drawer',!!tools)
+    edges.hidden=!!tools&&!c&&!edge
     edges.onclick=null
+    if(edges.hidden){edges.replaceChildren();return}
+    const close='<button id="reset-graph" type="button" title="关闭详情" aria-label="关闭详情">'+icon('close')+'</button>'
+    if(edge){
+      const others=tools.parallel||[]
+      edges.setAttribute('aria-label','外键详情')
+      edges.innerHTML='<div class="to-scope"><h2>'+esc(edge.from.label)+' → '+esc(edge.to.label)+'</h2>'+close+'</div>'+
+        '<div class="to-edge-type">声明外键 · '+esc(edge.cardinality||'基数未标注')+'</div>'+
+        edge.from_columns.map((key,i)=>'<div class="to-pair">'+
+          '<div><small>外键字段</small>'+esc(edge.from_table+'.'+key)+'</div>'+
+          '<span>'+icon('arrow')+' 引用'+(edge.from_columns.length>1?' · 第 '+(i+1)+' 对':'')+'</span>'+
+          '<div><small>目标字段</small>'+esc(edge.to_table+'.'+edge.to_columns[i])+'</div></div>').join('')+
+        '<div class="to-endpoints">'+[...new Set([edge.from,edge.to])].map(n=>
+          '<button data-to-node="'+esc(n.id)+'">'+icon('cube')+esc(n.label)+'</button>').join('')+'</div>'+
+        '<button class="to-relation-link">查看完整外键'+icon('diagonal')+'</button>'+
+        (others.length?'<div class="to-direct"><h3>这两个概念之间的其他外键</h3>'+others.map((r,i)=>{
+          const e=byRelation.get(r.relation.id)
+          return '<button data-parallel="'+i+'"><span>'+esc(e.from_table+'.'+e.from_columns.join(' + '))+
+            '<small>引用 '+esc(e.to_table+'.'+e.to_columns.join(' + '))+'</small></span>'+icon('diagonal')+'</button>'
+        }).join('')+'</div>':'')
+      edges.scrollTop=0
+      edges.onclick=e=>{
+        const b=e.target.closest('button')
+        if(!b)return
+        if(b.id==='reset-graph')reset()
+        else if(b.dataset.toNode)tools.select(b.dataset.toNode)
+        else if(b.dataset.parallel!==undefined)tools.edgeDetail(others[Number(b.dataset.parallel)])
+        else if(b.classList.contains('to-relation-link'))goModel({tab:'relations',id:edge.id})
+      }
+      return
+    }
+    edges.setAttribute('aria-label','概念详情')
     if(!c){
       edges.innerHTML='<p>点击图中的概念，查看资料来源、属性映射与业务关系。</p>'+(combined.length?'<h2>多表概念</h2>':'')
       mappingList(edges,combined)
       return
     }
     const render=mode=>{
-      edges.innerHTML='<div class="to-scope"><span>概念详情 · 当前版本</span><button id="reset-graph">取消选择</button></div>'+
-        conceptView(c,model,mode,'',true)
+      const header=tools?'<button class="to-structure-link">'+icon('layers')+'查看本体结构'+icon('diagonal')+'</button>'+close:
+        '<span>概念详情 · 当前版本</span><button id="reset-graph">取消选择</button>'
+      edges.innerHTML='<div class="to-scope">'+header+'</div>'+
+        conceptView(c,model,mode,'',tools?'drawer':'catalog')
+      if(tools){
+        edges.querySelector('.to-concept-head').after(tools.actions)
+        if(!mode&&visible.length){
+          const direct=document.createElement('div')
+          direct.className='to-direct'
+          direct.innerHTML='<h3>当前图中的直接外键 <small>'+fmt(visible.length)+'</small></h3>'+
+            visible.map((r,i)=>{
+              const e=byRelation.get(r.relation.id)
+              return '<button data-direct="'+i+'"><span>'+esc(e.from.label)+' → '+esc(e.to.label)+
+                '<small>'+esc(e.from_table+'.'+e.from_columns.join(' + '))+'</small></span>'+
+                '<small>'+esc(e.cardinality||'')+'</small>'+icon('diagonal')+'</button>'
+            }).join('')
+          edges.append(direct)
+        }
+      }
       edges.scrollTop=0
     }
     render(0)
     edges.onclick=e=>{
       if(e.target.closest('#reset-graph'))return reset()
+      if(e.target.closest('.to-structure-link'))return goModel({tab:'concepts',id:c.id})
+      const direct=e.target.closest('[data-direct]')
+      if(direct)return tools.edgeDetail(visible[Number(direct.dataset.direct)])
       const button=e.target.closest('[data-to-mode]')
       if(button){
         render(Number(button.dataset.toMode))
@@ -361,7 +460,7 @@ export async function tableGraph(ui,version){
       }
     }
   }
-  mountGraph(host.querySelector('#kg'),ui,graph,inspect,true)
+  mountGraph(kg,ui,graph,inspect,true)
 }
 function mappingDetails(c,open=false){
   return '<details class="to-binding"'+(open===true?' open':'')+'><summary>'+esc(c.label)+' · '+esc(method(c))+

@@ -53,19 +53,18 @@
   </aside>
   <div id="backdrop"></div>
   <main id="workspace" tabindex="-1">
-    <header>
+    <header class="module-bar">
       <button id="menu" class="icon-btn" aria-label="展开侧栏" aria-controls="sidebar" aria-expanded="false"><span data-icon="sidebar"></span></button>
+      <nav id="module-nav" class="module-tabs" aria-label="模块页面" hidden>
+        <button data-view="materials">项目资料</button>
+        <button data-view="data">数据目录</button>
+        <button data-view="modeling">自动建模</button>
+        <button data-view="graph">知识图谱</button>
+        <button data-view="review">版本审核<small id="draft-tag"></small></button>
+      </nav>
       <button id="current-project" aria-haspopup="dialog" title="切换演示项目"><span data-icon="folder"></span><b>演示项目</b><span data-icon="down"></span></button>
-      <span id="summary"></span><div class="spacer"></div>
       <button id="version" data-view="review" data-draft>只读演示</button>
     </header>
-    <nav id="module-nav" aria-label="模块页面" hidden>
-      <button data-view="materials">项目资料</button>
-      <button data-view="data">数据目录</button>
-      <button data-view="modeling">自动建模</button>
-      <button data-view="graph">知识图谱</button>
-      <button data-view="review">版本审核<small id="draft-tag"></small></button>
-    </nav>
     <div id="scroll"><div id="content" aria-live="polite">
       <p class="lead">正在加载演示项目…</p>
       <noscript>请启用 JavaScript 后刷新页面。</noscript>

@@ -1,13 +1,15 @@
-.demo-badge,.demo-label,#summary,#project-list small{font-size:12px;font-weight:400;color:var(--muted)}
+.demo-badge,.demo-label,#project-list small{font-size:12px;font-weight:400;color:var(--muted)}
 .demo-badge{background:var(--selection);padding:1px 6px;border-radius:6px}
 .demo-label,#project-list small{margin-left:auto}
 #project-list .is-current{background:var(--selection)}
 #project-list .project-line:hover,#sidebar #open-import:hover{background:var(--hover)}
 #project-list .project-line{margin-bottom:4px}
 #sidebar [data-project]{min-height:40px}
-#current-project{border:0;gap:10px;font-size:15px;padding-inline:10px;white-space:nowrap}
+#current-project{border:0;gap:7px;font-size:14px;padding-inline:8px;white-space:nowrap;margin-left:auto;flex:none}
 #current-project [data-icon=down] svg{width:15px}
-#summary{font-size:13px;border-left:1px solid var(--line);padding-left:14px}
+#current-project b{font-weight:500}
+#materials .demo-info,#profile .demo-info{font-size:13px;color:var(--muted);margin-bottom:14px}
+#profile .demo-info{margin-top:24px}
 #version{font-weight:450}
 #workspace:focus{outline:none}
 .demo-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -26,7 +28,7 @@
 #content .to-help,#content .to-warning{overflow-wrap:anywhere}
 #sidebar .sidebar-footer button svg{flex:none}
 @media(max-width:660px){
-  #summary{display:none}
+  #module-nav:not([hidden])+#current-project{display:none}
   #current-project{padding:5px 2px;gap:5px;font-size:14px}
   #current-project [data-icon=folder]{display:none}
   #version{font-size:11px}

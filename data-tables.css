@@ -1,0 +1,147 @@
+/* Project tables and the physical catalog share a search control. */
+:is(#materials,#data-catalog) .db-search{
+  display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;
+  padding-inline:11px;min-width:0;color:var(--muted);background:var(--paper)
+}
+:is(#materials,#data-catalog) .db-search:focus-within{border-color:var(--focus)}
+:is(#materials,#data-catalog) .db-search input{
+  width:100%;min-width:0;min-height:37px;padding:0;background:none;border:0;outline:none;
+  font-size:14px;font-weight:400;color:var(--ink)
+}
+:is(#materials,#data-catalog) .db-search svg{width:16px;height:16px}
+:is(#materials,#data-catalog) .db-empty{color:var(--muted);font-size:13px;text-align:center;padding:26px 4px}
+#content:has(>#materials){padding-top:22px}
+#materials .material-heading{margin-bottom:18px}
+#materials .material-heading>div{flex-wrap:nowrap;min-width:0;margin-left:auto}
+#materials .material-heading button{white-space:nowrap}
+#materials #material-revision{min-width:0;max-width:100%;field-sizing:content;text-overflow:ellipsis}
+#materials .db-search{flex:1 1 180px;max-width:295px}
+#material-table-count{font-size:12px;color:var(--muted);font-weight:450;margin-left:2px}
+#materials .material-tables{margin-bottom:24px}
+#materials .material-tables table{width:100%;table-layout:fixed}
+#materials .material-tables :is(td,th){padding:0 10px;text-align:right;white-space:normal;overflow-wrap:anywhere}
+#materials .material-tables th{border:0;z-index:1}
+#materials .material-tables :is(td,th):first-child{text-align:left;padding-left:14px}
+#materials .material-tables th:first-child{border-radius:7px 0 0 7px}
+#materials .material-tables th:nth-child(2),#materials .material-tables th:nth-child(3){width:14%}
+#materials .material-tables th:nth-child(4){width:17%}
+#materials .material-tables th:last-child{width:84px;border-radius:0 7px 7px 0}
+#materials .material-tables tbody tr{cursor:pointer}
+#materials .material-tables tbody tr:is(:hover,:focus-within){background:var(--light)}
+#materials .material-tables button{border:0;background:none;border-radius:4px;padding:0}
+#materials [data-open-table]{display:flex;justify-content:start;width:100%;min-height:48px;gap:11px;text-align:left;font-weight:500}
+#materials [data-open-table] svg{width:16px;color:var(--muted)}
+#materials [data-open-table] small,#data-catalog [data-table] small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+#materials [data-sort]{font:inherit;gap:4px;justify-content:end;width:100%}
+#materials th:first-child [data-sort]{justify-content:start}
+#materials [data-sort]:hover,#materials [data-sort]:has(span:not(:empty)){color:var(--ink)}
+#materials [data-sort] span:empty{display:none}
+#materials .material-tables .edit-table{width:30px;min-height:30px;vertical-align:middle}
+#materials .material-tables .edit-table:hover{background:var(--selection)}
+#materials .material-tables .edit-table svg{margin:0;color:var(--secondary)}
+#materials .db-next{display:inline-flex;vertical-align:middle;margin-left:7px;color:var(--muted)}
+#materials .db-next svg{width:15px;transform:rotate(-90deg)}
+@media(hover:hover) and (min-width:701px){
+  #materials tr:not(:hover,:focus-within) .edit-table{opacity:0}
+}
+
+/* Keep table navigation in view while inspecting a long schema. */
+#content:has(>#data-catalog){padding:0;width:min(100%,1300px)}
+#data-catalog{
+  --db-space:clamp(16px,2.4vw,34px);display:grid;grid-template-columns:clamp(206px,25%,270px) minmax(0,1fr);
+  min-height:calc(100dvh - 67px)
+}
+#data-catalog>aside{
+  display:flex;flex-direction:column;gap:14px;position:sticky;top:0;
+  height:calc(100dvh - 67px);border-right:1px solid var(--line);padding:22px 14px 12px
+}
+#data-catalog .db-list{min-height:0;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px}
+#data-catalog [data-table]{
+  flex:none;justify-content:start;text-align:left;padding:9px 12px;min-height:40px;
+  border:0;background:none;border-radius:8px;line-height:1.5;overflow-wrap:anywhere
+}
+#data-catalog [data-table] span{min-width:0}
+#data-catalog [data-table]:hover{background:var(--light)}
+#data-catalog [data-table][aria-pressed=true]{font-weight:560;background:var(--selection)}
+#data-catalog .db-main{min-width:0;padding:22px var(--db-space) 48px;container-type:inline-size}
+#data-catalog :is(.db-head,.db-tabs,.db-quality){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#data-catalog .db-head h2{
+  font-size:19px;display:flex;align-items:baseline;gap:3px 10px;
+  margin:0 auto 0 0;min-width:0;flex-wrap:wrap;overflow-wrap:anywhere
+}
+#data-catalog .db-head h2 small,#data-catalog .db-readonly{color:var(--muted);font-size:12.5px;font-weight:400;letter-spacing:0;white-space:nowrap}
+#data-catalog #edit-table,#data-catalog .db-quality button{margin-left:0;min-height:34px;font-size:13px;white-space:nowrap;padding:5px 11px}
+#data-catalog .db-tabs{gap:24px;margin:12px 0 4px;border-bottom:1px solid var(--line)}
+#data-catalog .db-tabs button{
+  background:none;border-radius:0;border:none;border-bottom:2px solid transparent;
+  min-height:45px;padding:2px 0 0;gap:6px;white-space:nowrap;color:var(--muted);font-weight:500
+}
+#data-catalog .db-tabs button:hover{color:var(--ink)}
+#data-catalog .db-tabs button[aria-pressed=true]{border-color:var(--action);color:var(--ink);font-weight:600}
+#data-catalog :is(.db-tabs,.db-structure,.db-key) small{
+  display:inline-block;font-size:11.5px;border-radius:5px;background:var(--light);padding:1px 5px;color:var(--secondary);white-space:nowrap
+}
+#data-catalog :is(.db-structure,.db-key) small{margin-left:7px}
+#data-catalog .db-structure{max-height:clamp(290px,50dvh,590px);overflow:auto;scrollbar-width:thin}
+#data-catalog :is(.db-structure,.catalog-mapping) table{table-layout:fixed;width:100%}
+#data-catalog :is(.db-structure,.catalog-mapping) :is(td,th){white-space:normal;overflow-wrap:anywhere;padding:11px 7px}
+#data-catalog .db-structure th{background:var(--paper);font-weight:500;font-size:12px;z-index:1}
+#data-catalog .db-structure th:nth-child(2){width:23%}
+#data-catalog .db-structure td:first-child{font-weight:500}
+#data-catalog .db-structure td:nth-child(2){color:var(--secondary);font-size:12px}
+#data-catalog .db-key{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr);align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:13px 4px;font-size:14px}
+#data-catalog .db-ref{display:inline;border:none;background:none;padding:1px 0;min-height:0;text-align:left;color:var(--ink);font:inherit;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+#data-catalog .db-ref:hover{text-decoration-color:var(--ink)}
+#data-catalog .db-ref svg{display:inline;width:13px;height:13px;vertical-align:-2px;color:var(--muted);margin-left:3px}
+#data-catalog .db-pane>.muted,#data-catalog .catalog-mapping-heading{font-size:13px;padding:16px 0;color:var(--secondary)}
+#data-catalog .catalog-mapping :is(.muted,details){margin-top:12px;font-size:13px}
+#data-catalog .db-quality{margin:26px 0 12px;gap:8px}
+#data-catalog .db-quality h2{margin:0 auto 0 0;font-size:17px}
+#data-catalog .catalog-query{margin:18px 0 22px}
+#data-catalog .catalog-query label,#data-catalog .catalog-query select{min-width:0;max-width:100%;text-overflow:ellipsis}
+#data-catalog .catalog-query select{width:100%}
+@container (max-width:580px){
+  #data-catalog .db-readonly{display:none}
+  #data-catalog .catalog-query .controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #data-catalog .catalog-query{padding:14px}
+  #data-catalog .db-head h2{flex:1}
+  #data-catalog .db-tabs{gap:16px}
+  #data-catalog :is(.db-structure,.catalog-mapping) :is(th,td){padding-inline:4px}
+}
+@media(max-width:880px){
+  #data-catalog,#data-catalog>aside{min-height:0}
+  #data-catalog>aside{height:calc(100dvh - 59px)}
+}
+@media(max-width:700px){
+  #data-catalog{display:block}
+  #data-catalog>aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px;gap:10px}
+  #data-catalog .db-list{flex-direction:row;flex-wrap:wrap;gap:5px;max-height:130px;scroll-snap-type:y proximity}
+  #data-catalog [data-table]{background:var(--light);padding:6px 10px;min-height:40px;font-size:13px;max-width:100%;scroll-snap-align:start}
+  #data-catalog .db-main{padding-top:16px}
+  #materials .material-tables :is(th,td){padding-inline:5px}
+  #materials .material-tables :is(td,th):first-child{padding-left:6px}
+  #materials .material-tables th:last-child{width:46px}
+  #materials .db-next{display:none}
+  #materials .material-tables th{font-size:12px}
+  #materials [data-open-table]{font-size:13px;gap:6px}
+  :is(#materials,#data-catalog) .db-search input{font-size:16px}
+}
+@media(max-width:560px){
+  #content:has(>#materials){padding-top:14px}
+  #materials .material-heading{gap:10px;margin-bottom:12px}
+  #materials .db-search{flex-basis:100%;max-width:none;order:1}
+}
+@media(max-width:500px){
+  #materials .material-tables th:nth-child(2),#materials .material-tables th:nth-child(3){width:48px}
+  #materials .material-tables th:nth-child(4){width:60px}
+  #materials .material-tables th:last-child{width:38px}
+  #materials [data-open-table] svg{display:none}
+  #materials .material-tables :is(th,td){padding-inline:2px}
+  #data-catalog .db-tabs{gap:12px;justify-content:space-between}
+  #data-catalog .db-tabs button{font-size:13px;gap:3px}
+  #data-catalog .db-structure th:nth-child(2){width:24%}
+  #data-catalog .db-quality h2{flex-basis:100%}
+}
+@media(max-width:365px){
+  #materials .material-tables :is(th,td):nth-child(2){display:none}
+}

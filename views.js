@@ -1,75 +1,84 @@
-import {$, esc, fmt, grid, icon, option, pill} from './ui.js'
+import {$, esc, fmt, grid, icon} from './ui.js'
 import {methods, readModel} from './tables2onto-data.js'
-
-const picked = new Map()
+import {matchingTables, mountTableList, tableLabel, tableSearch, tableSelection} from './data-tables.js'
+import {foreignKeys, schema} from './catalog-fields.js'
+import {catalogMapping} from './catalog-mapping.js'
 
 export function materials(ui) {
-  const {id, tables, row_count} = ui.info.snapshot
+  const snapshot = ui.info.snapshot
   $('#content').innerHTML = `<div id="materials">
-    <div class="material-heading"><h1>项目资料</h1>
+    <div class="material-heading">${tableSearch('material-table-filter')}
       <div><button id="preview-import">${icon('plus')} 导入预览</button></div>
     </div>
-    <p class="lead">${esc(ui.name)} · ${tables.length} 张表 · ${fmt(row_count)} 行合成数据</p>
-    <div class="material-section"><h2>数据表</h2>
-      <button id="open-catalog">查看目录 ${icon('arrow')}</button>
-    </div>
-    <div class="material-tables">${tables.map((t,i) =>
-      `<button data-table-index="${i}">${icon('table')}${esc(t.name)}<small>${fmt(t.row_count)} 行</small></button>`
-    ).join('')}</div></div>`
+    <p class="demo-info">${esc(ui.name)} · ${snapshot.tables.length} 张表 · ${fmt(snapshot.row_count)} 行合成数据</p>
+    <div class="material-tables"></div></div>`
   $('#preview-import').onclick = () => ui.openImport()
-  $('#open-catalog').onclick = () => ui.show('data')
-  $('.material-tables').onclick = e => {
-    const b = e.target.closest('[data-table-index]')
-    if (!b) return
-    picked.set(id, Number(b.dataset.tableIndex))
-    ui.show('data')
-  }
+  mountTableList($('#materials'),snapshot,false)
 }
 
 export function catalog(ui) {
-  const {id, tables} = ui.info.snapshot
-  $('#content').innerHTML = `<h1>数据目录</h1>
-    <p class="lead">${esc(ui.name)} · ${tables.length} 张表 · 字段统计来自完整合成库，每张表最多展示 20 行样例。</p>
-    <div class="toolbar catalog-toolbar"><div class="catalog-picker">
-      <label>筛选<input id="table-filter" type="search" placeholder="表名或字段名" autocomplete="off"></label>
-      <label><span id="table-matches"></span><select id="table-picker"></select></label>
-    </div></div><div id="profile"></div>`
-  const select = $('#table-picker'), search = $('#table-filter'), profile = $('#profile')
-  async function pick() {
-    if (!select.value) {
-      profile.innerHTML = '<p class="muted">没有找到匹配的表。请换个关键词。</p>'
-      return
+  const {snapshot} = ui.info
+  const {tables} = snapshot
+  const state = tableSelection(snapshot)
+  const indices = new Map(tables.map((t,i)=>[t.name,i]))
+  $('#content').innerHTML = `<div id="data-catalog">
+    <aside aria-label="选择数据表">${tableSearch('table-filter')}<div class="db-list"></div></aside>
+    <div class="db-main"><div id="profile"></div></div></div>`
+  const search = $('#table-filter'), list = $('#data-catalog .db-list'), profile = $('#profile')
+  function filter() {
+    const rows = matchingTables(tables,search.value)
+    list.innerHTML = rows.map(row =>
+      `<button data-table="${row.index}" aria-pressed="${state.index===row.index}">${tableLabel(row)}</button>`
+    ).join('') || '<p class="db-empty" role="status">没有匹配的表或字段</p>'
+  }
+  async function pick(index) {
+    const t = tables[index]
+    state.index = index
+    filter()
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    $('#scroll').scrollTop = 0
+    profile.innerHTML = `<div class="db-head">
+      <h2>${esc(t.name)}<small>${fmt(t.columns.length)} 个字段</small></h2>
+      <span class="db-readonly">${fmt(t.row_count)} 行合成数据</span></div>
+      <div class="db-tabs" role="group" aria-label="表详情">
+        <button data-pane="fields">字段结构</button>
+        <button data-pane="keys">外键关系 <small>${t.foreign_keys.length}</small></button>
+        <button data-pane="mapping">本体映射</button>
+      </div><div class="db-pane"></div>
+      <p class="demo-info">数据样例 · 最多展示 20 行，字段统计来自完整合成库。</p>
+      <div id="sample-rows" aria-live="polite">正在读取…</div>`
+    const panes = {fields:()=>schema(t,indices),keys:()=>foreignKeys(t,indices),mapping:()=>catalogMapping(ui.info,t)}
+    function showPane(key) {
+      for(const b of profile.querySelectorAll('[data-pane]')) b.setAttribute('aria-pressed',String(b.dataset.pane===key))
+      profile.querySelector('.db-pane').innerHTML = panes[key]()
     }
-    const i = Number(select.value), t = tables[i]
-    picked.set(id, i)
-    const fields = t.columns.filter(c => !c.samples_suppressed)
-    profile.innerHTML = `<div class="title"><h2>${esc(t.name)}</h2>${pill(fmt(t.row_count)+' 行')}</div>` +
-      grid(fields.map(c => ({
-        name:c.name+(c.primary_key?' · 主键':''), type:c.type||c.affinity,
-        missing:fmt(c.null_count), distinct:fmt(c.distinct_count)
-      })), [['name','字段'], ['type','类型'], ['missing','空值'], ['distinct','不同值']]) +
-      '<h2>数据样例</h2><div id="sample-rows" aria-live="polite">正在读取…</div>'
+    showPane('fields')
+    profile.onclick = event => {
+      const b = event.target.closest('button')
+      if (b?.dataset.pane) showPane(b.dataset.pane)
+      if (b?.hasAttribute('data-reference')) {
+        search.value = ''
+        pick(Number(b.dataset.reference))
+        profile.querySelector('[data-pane=fields]').focus({preventScroll:true})
+      }
+    }
     const output = profile.querySelector('#sample-rows')
+    const fields = t.columns.filter(c=>!c.samples_suppressed)
     try {
       const rows = await ui.api('preview', {table:t.name, limit:20, offset:0})
-      if (output.isConnected) output.innerHTML = grid(rows, fields.map(c => [c.name,c.name]))
+      if (output.isConnected) output.innerHTML = grid(rows, fields.map(c=>[c.name,c.name]))
     } catch (error) {
       if (output.isConnected) output.textContent = error.message
     }
   }
-  function filter() {
-    const term = search.value.trim().toLowerCase()
-    const matches = tables.map((_,i) => i).filter(i =>
-      [tables[i].name,...tables[i].columns.map(c=>c.name)].some(n=>n.toLowerCase().includes(term)))
-    $('#table-matches').textContent = '选择数据表 · '+matches.length+' 张'
-    select.disabled = !matches.length
-    select.innerHTML = matches.map(i=>option(i,tables[i].name)).join('')
-    if (matches.includes(picked.get(id))) select.value = String(picked.get(id))
-    pick()
-  }
+  search.value = state.search
+  if (!matchingTables(tables,search.value).some(r=>r.index===state.index)) search.value=''
   search.oninput = filter
-  select.onchange = pick
-  filter()
+  list.onclick = event => {
+    const b = event.target.closest('[data-table]')
+    if (b) pick(Number(b.dataset.table))
+  }
+  pick(state.index)
 }
 
 export function chat(ui) {
