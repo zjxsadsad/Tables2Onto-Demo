@@ -14,10 +14,9 @@
 #workspace:focus{outline:none}
 .demo-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #scene-list .scene-row:is(:hover,[aria-current]){background:var(--light)}
-#models .demo-row{display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:18px 2px}
-.demo-row h3{font-weight:550}
-.demo-row small,#models-notice,.demo-info{color:var(--muted)}
-.demo-row button{margin-left:auto}
+.demo-info{color:var(--muted)}
+#models :is(button,input):disabled{cursor:not-allowed}
+#models #cloud-key:disabled{background:var(--light);opacity:1}
 #demo-review .to-review{margin-top:24px}
 #demo-review .demo-info{font-size:13px;margin:7px 0 22px}
 #demo-review h2{margin:24px 0 8px}
@@ -32,7 +31,6 @@
   #current-project{padding:5px 2px;gap:5px;font-size:14px}
   #current-project [data-icon=folder]{display:none}
   #version{font-size:11px}
-  #models .demo-row{gap:8px}
   #scroll{scrollbar-gutter:auto}
   #content:has(>#modeling.t2o){width:calc(100% - 30px)}
 }

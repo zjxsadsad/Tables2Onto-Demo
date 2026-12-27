@@ -1,6 +1,7 @@
 import {$,all,esc,fmt,icon,grid,request} from './ui.js'
 import {mountTables,tableGraph,tableReview} from './tables2onto.js'
 import {materials,catalog,chat} from './views.js'
+import {models} from './models.js'
 
 const groups=[['modeling','graph','review'],['materials','data'],['models'],['chat']]
 const narrow=matchMedia('(max-width:880px)')
@@ -82,19 +83,6 @@ document.addEventListener('click',e=>{
     go(current?.view==='models'?'modeling':current?.view||'modeling',b.dataset.project)
   }else go(b.dataset.view)
 })
-function models(){
-  content.innerHTML='<section id="models"><div class="demo-title"><h1>模型管理</h1><span class="demo-badge">界面预览</span></div>'+
-    '<div class="model-tabs module-tabs"><button aria-selected="true">本地模型</button><button aria-selected="false">云端模型</button></div>'+
-    '<p id="models-notice">此页面展示模型配置方式。在线版不会连接模型，也不需要填写密钥。</p><div id="model-demo"></div></section>'
-  for(const b of all('.model-tabs button'))b.onclick=()=>{
-    for(const tab of all('.model-tabs button'))tab.setAttribute('aria-selected',String(tab===b))
-    const local=b===$('.model-tabs button')
-    const choices=local?[['Qwen3 4B','本地推理 · Ollama']]:[['DeepSeek','云端推理 · API'],['OpenAI','云端推理 · API']]
-    $('#model-demo').innerHTML=choices.map(([label,line])=>'<div class="demo-row">'+icon('chip')+
-      '<div><h3>'+label+'</h3><small>'+line+'</small></div><button disabled>'+(local?'检查连接':'配置模型')+'</button></div>').join('')
-  }
-  $('.model-tabs button').click()
-}
 async function review(ui,v){
   const record=await ui.api('review',{version_id:v.id})
   if(ui!==current)return
@@ -123,6 +111,8 @@ async function render(){
   document.title=d.name+' · 问数工作台 · Tables2Onto 演示'
   showMenu()
   const group=groups.find(g=>g.includes(view))
+  $('.models-heading')?.remove()
+  $('#current-project').hidden=$('#version').hidden=view==='models'
   for(const b of all('#nav > button[data-view]'))b.classList.toggle('selected',group.includes(b.dataset.view))
   $('#module-nav').hidden=group.length===1
   for(const b of all('#module-nav button')){
@@ -135,6 +125,10 @@ async function render(){
   content.innerHTML='<p class="lead">正在加载 '+esc(d.name)+'…</p>'
   $('#scroll').scrollTop=0
   try{
+    if(view==='models'){
+      content.replaceChildren()
+      return models(ui)
+    }
     // Keep the same snapshot object for the catalog and table-list selection.
     ui.info=d.info??=await api('overview')
     if(token!==serial)return
@@ -149,7 +143,7 @@ async function render(){
       mountTables(panel,ui,v)
     }else if(view==='graph')await tableGraph(ui,v)
     else if(view==='review')await review(ui,v)
-    else await ({materials,data:catalog,models,chat})[view](ui)
+    else await ({materials,data:catalog,chat})[view](ui)
   }catch(e){if(token===serial)failure(e)}
 }
 window.addEventListener('popstate',render)
