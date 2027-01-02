@@ -3,6 +3,7 @@ import {methods, readModel} from './tables2onto-data.js'
 import {matchingTables, mountTableList, tableLabel, tableSearch, tableSelection} from './data-tables.js'
 import {foreignKeys, schema} from './catalog-fields.js'
 import {catalogMapping} from './catalog-mapping.js'
+import {selectionTrace} from './query-trace.js'
 
 export function materials(ui) {
   const snapshot = ui.info.snapshot
@@ -81,10 +82,26 @@ export function catalog(ui) {
   pick(state.index)
 }
 
+function exampleResult(example, tables, concepts) {
+  const selected = example.tables
+  const sources = selected.map(name=>{
+    const table = tables.find(t=>t.name===name)
+    const concept = concepts.find(c=>c.names.includes(name))?.label || name
+    const fields = table.columns.filter(c=>!c.samples_suppressed).map(c=>c.name)
+    return {table:name,concept,fields,full:true}
+  })
+  const trace = selectionTrace({selected, visible:tables.length,
+    calls:[{phase:'source_cards',opened:selected,sources}]},selected)
+  return '<p class="demo-info">'+esc(example.note)+'</p>'+grid(example.rows)+trace+
+    '<details class="example-sql"><summary>查看查询语句</summary><pre><code>'+esc(example.sql)+
+    '</code></pre></details>'
+}
+
 export function chat(ui) {
   const v = ui.info.draft || ui.info.latest || ui.info.active
   const {tables} = ui.info.snapshot
-  const multi = readModel(ui.info,v).concepts.filter(c => c.names.length>1)
+  const concepts = readModel(ui.info,v).concepts
+  const multi = concepts.filter(c => c.names.length>1)
   const largest = Math.max(...tables.map(t=>t.row_count))
   const winners = tables.filter(t=>t.row_count===largest)
   const questions = [
@@ -106,7 +123,9 @@ export function chat(ui) {
       `这项属性对应 ${sources.length} 个来源字段。下表列出它们在各张物理表中的名称。`,
       grid(sources,[['table','物理表'],['column','来源字段'],['type','类型']]), 'graph','查看知识图谱'])
   }
-  $('#content').innerHTML = `<h1>问数示例</h1><p class="lead">${esc(ui.name)} · 点击问题查看合成数据和本体映射。演示版不调用模型。</p>
+  const example = ui.info.example
+  if(example)questions.unshift([example.question,example.answer,exampleResult(example,tables,concepts),'modeling','查看本体映射'])
+  $('#content').innerHTML = `<h1>问数示例</h1><p class="lead">${esc(ui.name)} · 选表步骤为预设示例，结果由完整合成库预先计算。在线演示不调用模型。</p>
     <div class="toolbar" id="demo-questions">${questions.map(([q],i) =>
       `<button data-example="${i}">${esc(q)}</button>`).join('')}</div>
     <div id="demo-answer" aria-live="polite"></div>`

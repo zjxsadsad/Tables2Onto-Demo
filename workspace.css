@@ -15,6 +15,12 @@ body{line-height:1.65}
 #launch a{display:inline-block;margin:16px 0 14px;padding:10px 22px;border-radius:9px;color:var(--on-action);background:var(--action);text-decoration:none}
 #launch a:hover{background:color-mix(in srgb,var(--action) 86%,var(--paper))}
 #launch small{display:block}
+#workbench-paused{max-width:min(420px,90vw);padding:22px;text-align:center;color:var(--ink);background:var(--paper);border:0;box-shadow:none}
+#workbench-paused::backdrop{background:var(--paper)}
+#workbench-paused h2{font-size:21px;margin:13px 0 6px}
+#workbench-paused p{color:var(--secondary);font-size:14px;margin-bottom:20px}
+#workbench-update:not([hidden]){position:fixed;z-index:30;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:8px 12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0001}
+#older-turns{display:block;margin:0 auto 16px;color:var(--secondary);font-size:13px}
 button,input,textarea,select{font:inherit;color:inherit}
 button,select,summary{cursor:pointer}
 button,select{

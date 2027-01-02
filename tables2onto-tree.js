@@ -1,7 +1,4 @@
 import {esc,fmt,icon} from './ui.js'
-
-// The directory is a read-only index. A hit can describe several logical
-// concepts. Never replace the approved sources, field matrix or SQL with it.
 const pending=new WeakMap()
 export function loadDirectory(ui,version){
   if(!version.tables2onto)return null
@@ -70,7 +67,7 @@ export function attachDirectory(model,directory){
         const target=from&&isMain(from)&&kind(from)==='history'?model.owners.get(e.to_table):null
         add(grouped,byId.get(target?.id)?.label||link.peer,link)
       }
-      const search=[entry.label,...entry.aliases,...bySource.keys(),...entry.attributes.flatMap(a=>
+      const search=[entry.label,...entry.aliases,...bySource.keys(),...(entry.query_rules||[]).map(r=>r.title),...entry.attributes.flatMap(a=>
         [a.label,a.name,...a.aliases,...a.sources.map(o=>o.table+'.'+o.column)])].join(' ').toLowerCase()
       prepared.set(entry,{...entry,sources,bySource,edges,grouped,search})
     }
@@ -109,10 +106,12 @@ export function conceptTitle(c){
 function evidence(e,graph){
   const left=esc(e.from_table+'.'+e.from_columns.join(' + ')),right=esc(e.to_table+'.'+e.to_columns.join(' + '))
   return graph?'<div class="edge"><span>'+left+'</span><b>→</b><span>'+right+'</span></div>':
-    '<button class="to-leaf to-route" data-to-edge="'+esc(e.id)+'"><span>外键　'+left+' → '+right+'</span>'+icon('diagonal')+'</button>'
+    '<button type="button" class="to-leaf to-route" data-to-edge="'+esc(e.id)+'"><span>外键　'+left+' → '+right+'</span>'+icon('diagonal')+'</button>'
 }
 function sourceRow(s,d,query,graph){
-  const role=section(s)==='replica'?'疑似备份':isMain(s)&&kind(s)==='similar'?'已映射来源':s.grain.description||d.label
+  const system=s.grain.scope?.system
+  const base=section(s)==='replica'?'疑似备份':isMain(s)&&kind(s)==='similar'?'已映射来源':s.grain.description||d.label
+  const role=system&&!base.includes(system)?system+' · '+base:base
   const table=icon('table')+'<code>'+esc(s.table)+'</code>'
   const keys=s.grain.parent_links.map(id=>d.edges.get(id)).filter(Boolean)
   const extra=keys.map(e=>evidence(e,graph)).join('')
@@ -122,10 +121,11 @@ function sourceRow(s,d,query,graph){
   }
   const extension=kind(s)==='extension'||s.kind==='extension'
   const label=kind(s)==='extension'?role:s.grain.record_concept
-  const description=detailText(extension?({many_possible:'一对多 · 1:N',at_most_one:'一对一 · 1:1'}[s.grain.rows_per_parent]||'基数待核对'):role)
+  const description=detailText(extension?({many_possible:'可有多条 · 1:N',at_most_one:'至多一条 · 0 或 1'}[s.grain.rows_per_parent]||'基数待核对'):role)
   const note=s.grain.rows_per_parent==='at_most_one'?'每个主体至多一条':
     s.grain.rows_per_parent==='many_possible'?'每个主体可有多条':s.candidate?'候选来源':'已映射'
-  return folder('to-source','<b>'+esc(label)+'</b>'+description,leaf(table,detailText(kind(s)==='history'?'历史记录 · '+note:note))+extra,
+  return folder('to-source','<b>'+esc(label)+'</b><code>'+esc(s.table)+'</code>'+description,
+    leaf(detailText(kind(s)==='history'?'历史记录 · '+note:note))+extra,
     !!query&&[label,s.table].some(v=>v.toLowerCase().includes(query)))
 }
 
@@ -167,11 +167,12 @@ function attribute(a,d,query,expand,targets){
     const secondary=s&&(section(s)==='replica'||col.role==='reference'||(!isMain(s)&&['history','similar'].includes(kind(s))))
     const note=secondary?(col.role==='reference'?'外键引用':s.grain.description):
       col.primary||col.role==='primary_key'?'主键':s?.grain.rows_per_parent==='many_possible'?'一对多':
-      s?.grain.rows_per_parent==='at_most_one'?'一对一':col.candidate?'待核对':
+      s?.grain.rows_per_parent==='at_most_one'?'至多一条':col.candidate?'待核对':
       s&&['history','partition'].includes(kind(s))?s.grain.description:col.type
     const destinations=targets?.get(fieldKey(col))
     const column='<code>'+esc(col.table)+'.<strong>'+esc(col.column)+'</strong></code>'
-    const badge=targets&&col.candidate&&note!=='待核对'?['候选',note].filter(Boolean).join(' · '):note
+    const scope=s?.kind==='extension' && col.role==='value'?s.grain.description:''
+    const badge=[scope,targets&&col.candidate&&note!=='待核对'?'候选':'',note].filter(Boolean).join(' · ')
     const row=destinations?'<div class="to-leaf to-field-origin">'+column+destinations.map(targetLink).join('')+
       (badge?detailText(badge):'')+'</div>':leaf(column,badge?detailText(badge):'')
     if(secondary){
@@ -189,14 +190,29 @@ function attribute(a,d,query,expand,targets){
   return folder('to-attribute',title,primary.join('')+more,expand||matched)
 }
 
+function ruleRow(r,d,query,graph){
+  const tables=r.tables.map(esc).join('、')
+  const body='<p>'+esc(r.detail)+'</p>'+r.links.map(id=>d.edges.get(id)).filter(Boolean)
+    .map(e=>evidence(e,graph)).join('')
+  return folder('to-rule','<b>'+esc(r.title)+'</b><small>'+tables+'</small>',body,
+    !!query&&r.title.toLowerCase().includes(query))
+}
+
 export function conceptTree(c,links,term='',graph=false,relations=[]){
   const d=c.directory,search=term.trim().toLowerCase()
   const label=displayName(c)
   const query=search===label.toLowerCase()?'':search
   const sources=d?.sources||c.names.map(table=>({table,grain:{group:'main',primary_key:[],parent_links:[]}}))
   const branchClass=(name,size)=>'to-'+name+'-branch'+(!graph&&!size?' to-branch-empty':'')
-  const branch=(css,glyph,name,items,empty,refs=[])=>folder(branchClass(css,items.length+refs.length),tag(glyph,name,items.length+refs.length),
-    items.map(s=>sourceRow(s,d||{label},query,graph)).join('')+refs.join('')||leaf(empty),items.length+refs.length>0)
+  const branch=(css,name,items,refs=[])=>{
+    const total=items.length+refs.length
+    if(!total)return ''
+    const heading='<b>'+name+'</b>'+count(total)
+    return folder(branchClass(css,total),heading,
+      items.map(s=>sourceRow(s,d||{label},query,graph)).join('')+refs.join(''),
+      css==='table'||css==='extension'||items.some(s=>query&&s.table.toLowerCase().includes(query))||
+        (sources.length<=5&&total<=3))
+  }
   const attrs=[...(d?.attributes||c.fields)]
   if(d){
     const rank=a=>{
@@ -232,13 +248,31 @@ export function conceptTree(c,links,term='',graph=false,relations=[]){
     return columns.length>0&&columns.every(col=>col.role!=='primary_key'&&!col.primary)&&
       columns.some(col=>!col.candidate&&targets.get(fieldKey(col))?.some(({edge})=>!edge.binding_only))
   })
+  const rules=d?.query_rules||[]
+  const roles={table:[],extension:[],period:[],history:[],system:[],related:[]}
+  for(const s of sources){
+    const group=section(s)==='replica'||s.grain.scope?.replica?'history':
+      ['history','partition'].includes(kind(s))||s.grain.scope?.history?'period':
+      s.grain.rows_per_parent==='at_most_one'&&s.kind==='extension'?'extension':
+      isMain(s)?(s.grain.scope?.system?'system':'table'):'related'
+    roles[group].push(s)
+  }
+  const mapping=branch('table','主体资料',roles.table)+
+    branch('extension','扩展资料',roles.extension)+
+    branch('period','历史与分区',roles.period)+
+    branch('history','冗余资料',roles.history)+
+    branch('system','其他系统',roles.system)+
+    branch('related','关联资料',roles.related,refs)
+  const matchingAttr=query&&attrs.some(a=>[a.label,a.name,...(a.aliases||[])].some(n=>n.toLowerCase().includes(query)))
+  const matchingRule=query&&rules.some(r=>r.title.includes(query))
   return '<div class="to-tree">'+
-    branch('table','data','主体资料',sources.filter(isMain),'没有独立的主体表，请查看其他来源。')+
-    branch('history','layers','冗余资料',sources.filter(s=>section(s)==='replica'),'没有识别到备份或副本。')+
-    branch('related','branch','关联资料',sources.filter(s=>section(s)==='related'),'没有其他关联资料。',refs)+
+    folder('to-mapping-branch',tag('data','概念映射',sources.length),mapping||leaf('暂无可见来源。'),!matchingAttr&&!matchingRule)+
     folder(branchClass('attr',attrs.length),tag('layers','属性映射',attrs.length)+(graph?'':detailText('来源表')),
       attrs.map(a=>attribute(a,d,query,graph?attrs.length<=4:a===example,targets)).join('')||leaf('没有可见的属性映射。'),
-      graph?attrs.length<=4:attrs.length>0)+
+      !!query||attrs.length<=4||!!example&&sources.length<=5)+
     folder(branchClass('relation',links.size),tag('branch','业务关系',links.size),
-      relationships||leaf('没有其他已启用的直接业务关系。'),!graph&&links.size>0)+'</div>'
+      relationships||leaf('没有其他已启用的直接业务关系。'),!graph&&links.size>0&&(!d||!!query||links.size<=2))+
+    folder(branchClass('rules',rules.length),tag('adjust','查询规则',rules.length),
+      rules.map(r=>ruleRow(r,d,query,graph)).join('')||leaf('尚无可核对的来源规则。'),!!matchingRule)+'</div>'
 }
+

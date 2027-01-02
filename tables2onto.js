@@ -272,9 +272,13 @@ export function mountTables(panel,ui,version){
     if(tab==='relations'&&!model.relations.length)q('[data-t2o-detail]').innerHTML='<div class="to-empty">没有可见的声明外键。</div>'
   }
   function switchTo(id,focus){
+    const keepProbe=id==='concepts'&&tab===id&&focus&&q('.to-probe')
     tab=id;mode=0
     if(focus)Object.assign(views[id],{focus,term:'',status:'',limit:Math.max(50,model[id].findIndex(m=>m.id===focus)+1)})
-    view()
+    if(keepProbe){
+      q('#t2o-filter').value='';q('#to-state').value=''
+      list(true)
+    }else view()
     q('.to-row[aria-current=true]')?.scrollIntoView({block:'nearest'})
     q('[data-t2o-tab="'+tab+'"]')?.focus({preventScroll:true})
   }
@@ -336,6 +340,7 @@ export function mountTables(panel,ui,version){
         Object.assign(views[tab],{focus:initial.id,status:initial.status||''})
         initial=null
       }
+      if(ui.importCatalog?.sid===sid)tab='concepts'
       const notices=[]
       if(version.tables2onto&&!directory)notices.push('概念目录未加载，仅显示当前映射。请刷新页面。')
       if(!data.tables2onto&&!version.tables2onto)notices.push('当前服务未提供 Tables2Onto 结果，仅展示原表结构。')

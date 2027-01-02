@@ -1,5 +1,5 @@
 import {$,bind,esc,icon,option} from './ui.js'
-export const services={"deepseek": {"name": "DeepSeek", "models": ["deepseek-flash", "deepseek-v4-pro"]}, "qwen": {"name": "千问 · 北京", "models": ["qwen3.8-flash", "qwen3.7-plus", "qwen4-max", "qwen-plus"]}, "qwen-intl": {"name": "千问 · 新加坡", "models": ["qwen3.8-flash", "qwen3.7-plus", "qwen4-max", "qwen-plus"]}, "openai": {"name": "OpenAI", "models": ["gpt-5.4-mini", "gpt-6.2-sol", "gpt-6.3-astra"]}, "gemini": {"name": "Google Gemini", "models": ["gemini-4-neon", "gemini-4-carbon"]}}
+export const services={"deepseek": {"name": "DeepSeek", "models": ["deepseek-flash", "deepseek-v4-pro"]}, "qwen": {"name": "千问 · 北京", "models": ["qwen3.8-flash", "qwen3.7-plus", "qwen4-max", "qwen-plus"]}, "qwen-intl": {"name": "千问 · 新加坡", "models": ["qwen3.8-flash", "qwen3.7-plus", "qwen4-max", "qwen-plus"]}, "openai": {"name": "OpenAI", "models": ["gpt-5.4-mini", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.3-astra"]}, "gemini": {"name": "Google Gemini", "models": ["gemini-4-neon", "gemini-4-carbon"]}}
 let menuId=0
 export function rowMenu(label,action){
   const id='row-menu-'+(++menuId)
@@ -37,7 +37,7 @@ export function setupRowMenus(){
   })
 }
 const line=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>'
-export const connected=local=>Boolean(local?.configured&&local.online===true&&installed(local))
+const connected=local=>Boolean(local?.configured&&local.online===true&&installed(local))
 
 function installed(service) {
   const names=service.available||[]
@@ -74,21 +74,24 @@ function modelIcon(id){
 }
 function modelList(models,hidden){
   const selected=installed(models.local)
+  const preferred=models.default
   const entries=[]
   for(const [target,service] of Object.entries(providerMap(models))){
     const ids=target==='local'?service.available:service.configured?service.models||[service.model]:[]
     for(const id of ids){
       const current=target==='local'&&id===selected
+      const isDefault=preferred&&preferred.provider!=='local'?
+        target===preferred.provider&&id===preferred.model:current
       const key=target+'/'+id
       const name=target==='local'?describe(id):id
-      entries.push({target,service,id,key,current,name,visible:current||!hidden.has(key)})
+      entries.push({target,service,id,key,current,isDefault,name,visible:current||isDefault||!hidden.has(key)})
     }
   }
   return entries
 }
 function identity(m,compact=false){
-  const badge=m.current?'<span class="default-badge">'+icon('tick')+'默认</span>':
-    m.target!=='local'?'<span class="test-badge">逐次授权</span>':''
+  const badge=m.isDefault?'<span class="default-badge">'+icon('tick')+'默认</span>':
+    m.target!=='local'?'<span class="test-badge">云端</span>':''
   return '<div class="model-identity" title="'+esc(m.id)+'">'+(compact?icon('cube'):modelIcon(m.id))+
     '<div><strong><span class="truncate">'+esc(m.name)+'</span>'+badge+'</strong>'+
     (m.name!==m.id?'<code class="truncate">'+esc(m.id)+'</code>':'')+'</div></div>'
@@ -97,7 +100,8 @@ function modelRow(m){
   const {target,current,id}=m
   const p=m.service
   const item=(attr,glyph,label)=>'<button role="menuitem" '+attr+'>'+icon(glyph)+label+'</button>'
-  const actions=(target==='local'&&!current?item('disabled title="仅本地工作台可用" data-select="'+esc(id)+'"','tick','设为默认模型'):'')+
+  const actions=(!m.isDefault?item('data-select="'+esc(id)+'"','tick','设为默认模型'):
+    target!=='local'?item('data-reset-default','refresh','恢复本机默认'):'')+
     item('data-use="assistant"','chat','查看问数示例')+
     (current||target!=='local'?item('disabled title="仅本地工作台可用" data-test="'+target+'"','refresh','测试连接'):'')+
     item('data-details','info','模型详情')+item('data-manage="'+target+'"','adjust','管理服务商')
@@ -109,7 +113,7 @@ function modelRow(m){
 
 function providerPane(target,service,entries){
   const local=target==='local'
-  const preferred=entries.find(m=>m.current)||entries.find(m=>m.visible)
+  const preferred=entries.find(m=>m.isDefault)||entries.find(m=>m.current)||entries.find(m=>m.visible)
   const ready=local?connected(service):service.configured
   const state=!service.configured?'未配置':!local?'示例配置':service.online===false?'未连接':
     service.online==null?'待检查':ready?'示例配置':'未找到默认模型'
@@ -117,10 +121,10 @@ function providerPane(target,service,entries){
     service.configured?(service.storage==='keychain'?'macOS 钥匙串':'仅本次运行'):'使用 API Key 接入'
   const rows=!ready&&service.models?service.models.map(id=>
     '<div class="provider-model">'+identity({id,name:id,target},true)+'</div>').join(''):entries.map(m=>{
-    const help=m.current?'默认模型始终显示':'在可用模型中显示 '+m.id
+    const help=m.isDefault?'默认模型始终显示':m.current?'本机备用模型始终显示':'在可用模型中显示 '+m.id
     return '<div class="provider-model">'+identity(m,true)+
       '<button role="switch" class="model-toggle" data-toggle="'+esc(m.id)+'" aria-checked="'+m.visible+'" '+
-      'aria-label="'+esc(help)+'" title="'+esc(help)+'" '+(m.current?'disabled':'')+'></button></div>'
+      'aria-label="'+esc(help)+'" title="'+esc(help)+'" '+(m.current||m.isDefault?'disabled':'')+'></button></div>'
   }).join('')
   return '<section class="provider-pane" id="provider-'+target+'"><div class="model-pair provider-head">'+
     '<div><h2>'+esc(service.name)+'</h2><div class="provider-status">'+
@@ -137,7 +141,7 @@ function providerPane(target,service,entries){
       '</div>':'')+'<div id="probe-'+target+'" class="probe" role="status"></div></section>'
 }
 
-export function modelView(models){
+export function modelView(catalogState){
   const heading=document.createElement('div')
   heading.className='models-heading'
   heading.innerHTML='<div class="module-tabs model-tabs" role="tablist" aria-label="模型管理">'+
@@ -169,8 +173,9 @@ export function modelView(models){
       if(s.quantization_level)info+=line('量化',s.quantization_level)
       if(s.size_bytes)info+=line('大小',(s.size_bytes/1e9).toFixed(1)+' GB')
     }
-    modal(m.name,'<dl>'+info+'</dl><p>'+(m.current?'这是演示列表中的默认模型，在线版不调用模型。':
-      m.target==='local'?'可在本地工作台中将此模型设为默认模型。':'本地工作台在每次使用云端模型前请求确认。在线版不发送问题。')+'</p>')
+    const note=m.isDefault?'这是演示列表中的默认模型，在线版不调用模型。':'可在列表中预览切换默认模型的效果。'
+    modal(m.name,'<dl>'+info+'</dl><p>'+note+
+      (m.target==='local'?'':'仅本地工作台可调用此模型。在线版不发送问题。')+'</p>')
   }
   function updateRows(){
     const q=query.trim().toLowerCase()
@@ -211,8 +216,8 @@ export function modelView(models){
       providerPane(provider,providers[provider],entries.filter(m=>m.target===provider))+'</div>'
   }
   function draw(){
-    providers=providerMap(models)
-    entries=modelList(models,hidden)
+    providers=providerMap(catalogState)
+    entries=modelList(catalogState,hidden)
     visible=entries.filter(m=>m.visible)
     for(const b of heading.querySelectorAll('[data-tab]')){
       const selected=b.dataset.tab===tab
@@ -232,14 +237,14 @@ export function modelView(models){
   }
   function toggle(id){
     const m=entries.find(m=>m.target===provider&&m.id===id)
-    if(!m||m.current)return
+    if(!m||m.current||m.isDefault)return
     if(m.visible)hidden.add(m.key)
     else hidden.delete(m.key)
     draw()
     Array.from(root.querySelectorAll('[data-toggle]')).find(b=>b.dataset.toggle===id)?.focus()
   }
   function configure(target){
-    const services=models.services
+    const services=catalogState.services
     if(!services)return modal('接入服务商','<p>请重启问数工作台以启用新版服务商接口。</p>')
     modal('接入服务商',
       '<fieldset class="cloud-fields"><label>服务商<select id="cloud-provider">'+
@@ -247,21 +252,33 @@ export function modelView(models){
       '</select></label><label>API Key<input id="cloud-key" type="text" disabled maxlength="1024" '+
       'autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cloud-tip"></label>'+
       '<small id="cloud-tip"></small><label>模型<select id="cloud-model"></select></label>'+
+      '<label hidden>模型 ID<input id="cloud-model-id" maxlength="192" autocomplete="off" '+
+      'autocapitalize="off" spellcheck="false" placeholder="填写服务商提供的完整模型 ID"></label>'+
       '<label>密钥保存方式<select id="cloud-storage">'+option('memory','仅本次运行，退出工作台服务后清除')+
-      (models.keychain_available?option('keychain','存入本机 macOS 钥匙串'):'')+'</select></label>'+
+      (catalogState.keychain_available?option('keychain','存入本机 macOS 钥匙串'):'')+'</select></label>'+
       '<small>仅预览接入流程。演示版不连接服务商，也不保存任何配置。</small>'+
       '<div role="status" id="cloud-result"></div><div class="cloud-actions">'+
       '<button disabled title="仅本地工作台可用" id="cloud-remove" class="model-link">移除配置</button><div class="spacer"></div>'+
-      '<button disabled title="仅本地工作台可用" id="cloud-test">测试连接</button><button class="primary" disabled title="仅本地工作台可用" id="cloud-save">保存</button>'+
+      '<button disabled title="仅本地工作台可用" id="cloud-test">测试连接</button><button disabled title="仅本地工作台可用" id="cloud-save">保存</button>'+
+      '<button class="primary" disabled title="仅本地工作台可用" id="cloud-use">保存并使用</button>'+
       '</div></fieldset>')
     const select=find('#cloud-provider'),key=find('#cloud-key')
+    const models=find('#cloud-model'),custom=find('#cloud-model-id')
+    models.onchange=()=>{
+      custom.parentElement.hidden=!!models.value
+      custom.disabled=!!models.value
+      if(!models.value)custom.focus()
+    }
     function update(){
       const s=services[select.value]
       key.value=''
       key.placeholder='演示版不接收密钥'
       find('#cloud-tip').textContent=select.value.startsWith('qwen')?
         '请使用与所选地域匹配的阿里云百炼密钥。':'同一密钥可用于该服务商下已获权限的模型。'
-      find('#cloud-model').innerHTML=s.models.map(id=>option(id,id)).join('')
+      models.innerHTML=s.models.map(id=>option(id,id)).join('')+
+        (s.custom_model_ids?option('','手动输入模型 ID…'):'')
+      custom.value=''
+      models.onchange()
       find('#cloud-storage').value=s.storage||'memory'
       find('#cloud-remove').hidden=!s.configured
       find('#cloud-result').textContent=''
@@ -285,7 +302,7 @@ export function modelView(models){
     else if(b.dataset.tab!==tab)showTab(b.dataset.tab)
   })
   draw()
-  return {root,dialog,showTab,toggle,showDetails,modal,configure,
+  return {root,dialog,draw,showTab,toggle,showDetails,modal,configure,
     entry:(target,id)=>entries.find(m=>m.target===target&&m.id===id),
     clear(){query=filter='';drawModels();find('#model-search').focus()}}
 }

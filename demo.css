@@ -15,6 +15,10 @@
 .demo-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #scene-list .scene-row:is(:hover,[aria-current]){background:var(--light)}
 .demo-info{color:var(--muted)}
+#demo-answer .demo-info{font-size:14px;line-height:1.7;margin:8px 0 16px}
+#demo-answer .example-sql{margin:16px 0;font-size:14px;color:var(--secondary)}
+#demo-answer .example-sql pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}
+#demo-answer .example-sql summary{cursor:pointer}
 #models :is(button,input):disabled{cursor:not-allowed}
 #models #cloud-key:disabled{background:var(--light);opacity:1}
 #demo-review .to-review{margin-top:24px}

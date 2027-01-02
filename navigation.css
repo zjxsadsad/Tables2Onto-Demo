@@ -56,7 +56,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline
 #sidebar #new-project{justify-content:center;width:27px;padding:2px}
 #new-project svg{width:16px;height:16px}
 #sidebar .side-title button:hover{color:var(--ink)}
-.side-title svg,.theme-picker [data-icon=down] svg,.mode-picker svg{height:14px;width:14px;transition:transform .15s}
+.side-title svg,.theme-picker [data-icon=down] svg{height:14px;width:14px;transition:transform .15s}
 .side-title [aria-expanded=false] svg,.project-toggle[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
 .project-line,.thread-row{display:flex;align-items:center;min-width:0;border-radius:9px;margin:1px 0;position:relative}
 #sidebar [data-project],.thread-row [data-session],#sidebar [data-session]{
@@ -152,11 +152,7 @@ header:not(.module-bar) #module-nav{grid-area:2/1/auto/-1;padding-inline:var(--t
 #composer .row{gap:10px}
 #attach{border-radius:50%;background:var(--hover);color:var(--secondary)}
 #attach:hover{background:var(--selection);color:var(--ink)}
-.mode-picker{display:flex;align-items:center;position:relative;min-width:0}
-.mode-picker select{appearance:none;border:0;background:transparent;color:var(--ink);font-size:13.5px;font-weight:500;padding:6px 24px 6px 7px;width:100%;min-height:35px;field-sizing:content}
-.mode-picker [data-icon]{pointer-events:none;position:absolute;right:5px;color:var(--muted)}
-.mode-picker select:hover{background:var(--hover)}
-#modehint{font-size:12px;line-height:1.5;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#agent-hint{min-width:0;font-size:13px;line-height:1.5;color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #send{border-radius:50%;padding:0;width:35px;min-height:35px;flex:none}
 #send svg{width:21px;height:21px;stroke-width:2}
 .suggestion-box{display:flex;align-items:center;gap:8px;margin-bottom:10px}
@@ -212,7 +208,7 @@ dialog.compact-dialog::backdrop,#scene-library::backdrop,#import-window::backdro
   #shell footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
   #composer{padding:12px;border-radius:21px}
   #composer .row{gap:6px}
-  #modehint{position:absolute;clip-path:inset(50%);height:1px;width:1px}
+  #agent-hint{font-size:12px;white-space:normal;line-height:1.35;text-wrap:balance}
   #attach,#send{width:40px;min-height:40px}
   #suggestions{scroll-snap-type:x proximity;scrollbar-width:none}
   #suggestions button{max-width:100%;white-space:normal;line-height:1.45;text-align:left;scroll-snap-align:start}
@@ -223,6 +219,7 @@ dialog.compact-dialog::backdrop,#scene-library::backdrop,#import-window::backdro
   .module-bar #version{white-space:normal;text-wrap:balance;line-height:1.4;max-width:86px}
 }
 @media(max-width:410px){
+  #composer .row{gap:4px}
   #module-nav #draft-tag{
     position:absolute;top:calc(50% + 10px);padding:0;background:none;
     font-size:10px;line-height:1.4;color:var(--muted)

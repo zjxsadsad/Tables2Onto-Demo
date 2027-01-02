@@ -10,6 +10,11 @@
 #import-help{margin:0}
 #import-label[hidden],#csv-options[hidden]{display:none}
 #import-label{font-size:13px}
+#import-catalog:not([hidden]){display:grid;gap:7px;grid-template-columns:auto minmax(0,1fr);
+  align-items:center;color:var(--secondary);font-size:13px}
+#import-catalog select{color:var(--ink);background:transparent;border:1px solid var(--line);
+  border-radius:9px;padding:8px 10px;width:100%;min-width:0;font:inherit}
+#import-catalog small{grid-column:1/-1;font-weight:400;line-height:1.6;color:var(--muted)}
 #choose-files small{white-space:normal;color:var(--secondary);margin-top:5px}
 #choose-files span:last-child{min-width:0;overflow-wrap:anywhere}
 #selection div{gap:9px}
